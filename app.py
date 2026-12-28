@@ -286,6 +286,17 @@ def build_workspace_context(
         settings = db.get_settings(conn)
         entries = db.fetch_entries_for_month(conn, month)
         raw_goals = db.fetch_goals_for_month(conn, month)
+        category_budgets = db.fetch_category_budgets(conn)
+        raw_notes = db.fetch_notes(conn)
+
+    notes_items = []
+    for n in raw_notes:
+        notes_items.append({**n, "owner_label": owner_label(n["owner"], settings)})
+    notes_potential_saving = round(
+        sum(float(n["estimated_saving"]) for n in notes_items if not n["is_done"] and n["estimated_saving"]),
+        2,
+    )
+    notes_done_count = sum(1 for n in notes_items if n["is_done"])
 
     for item in entries:
         item["owner_label"] = owner_label(item["owner"], settings)
@@ -345,12 +356,22 @@ def build_workspace_context(
     for item in expenses:
         cat_map[item["category"]].append(item)
 
+    # Inclui categorias com meta % definida mesmo antes de haver lancamentos no mes
+    budget_lookup_lower = {k.lower(): (k, v) for k, v in category_budgets.items()}
+    seen_lower = {k.lower() for k in cat_map}
+    for cat_name, target_pct in category_budgets.items():
+        if target_pct > 0 and cat_name.lower() not in seen_lower:
+            cat_map[cat_name] = []
+            seen_lower.add(cat_name.lower())
+
     flow_ref = max(total_income, total_expenses, 1.0)
     expense_categories: list[dict[str, Any]] = []
     for cat_name, items in cat_map.items():
         cat_total = round(sum(i["amount"] for i in items), 2)
         owners_set = {i["owner"] for i in items}
-        if len(owners_set) == 1:
+        if not items:
+            owners_badge = "Sem gastos"
+        elif len(owners_set) == 1:
             sole_owner = next(iter(owners_set))
             owners_badge = owner_label(sole_owner, settings)
         else:
@@ -359,22 +380,55 @@ def build_workspace_context(
         for i in items:
             i["pct_income"] = (i["amount"] / total_income * 100.0) if total_income > 0 else 0.0
             i["pct_expenses"] = (i["amount"] / total_expenses * 100.0) if total_expenses > 0 else 0.0
+
+        pct_income = (cat_total / total_income * 100.0) if total_income > 0 else 0.0
+        pct_expenses = (cat_total / total_expenses * 100.0) if total_expenses > 0 else 0.0
+        target_pair = budget_lookup_lower.get(cat_name.lower())
+        target_pct = float(target_pair[1]) if target_pair else 0.0
+        target_amount = round(total_income * target_pct / 100.0, 2) if (target_pct > 0 and total_income > 0) else 0.0
+        budget_diff = round(target_amount - cat_total, 2)
+        if target_pct <= 0:
+            budget_status = "none"
+            bar_fill_pct = pct_income if total_income > 0 else pct_expenses
+            target_marker_pct = None
+        elif total_income <= 0:
+            budget_status = "no_income"
+            bar_fill_pct = 0.0
+            target_marker_pct = 100.0
+        else:
+            scale_max = max(target_pct, pct_income, 1.0)
+            bar_fill_pct = min(100.0, pct_income / scale_max * 100.0)
+            target_marker_pct = min(100.0, target_pct / scale_max * 100.0)
+            if cat_total > target_amount + 0.004:
+                budget_status = "over"
+            elif target_amount > 0 and cat_total >= target_amount * 0.9:
+                budget_status = "near"
+            else:
+                budget_status = "ok"
+
         expense_categories.append(
             {
                 "name": cat_name,
                 "slug": re.sub(r"[^a-z0-9]+", "-", cat_name.lower()).strip("-") or "cat",
                 "total": cat_total,
-                "pct_income": (cat_total / total_income * 100.0) if total_income > 0 else 0.0,
-                "pct_expenses": (cat_total / total_expenses * 100.0) if total_expenses > 0 else 0.0,
+                "pct_income": pct_income,
+                "pct_expenses": pct_expenses,
                 "entries": sorted(items, key=lambda x: (x["display_day"], -x["amount"])),
                 "entry_count": len(items),
                 "done_count": done_count,
-                "all_done": done_count == len(items),
+                "all_done": bool(items) and done_count == len(items),
                 "owners_badge": owners_badge,
-                "flow_width": stroke_weight(cat_total, flow_ref, 2.5, 18.0),
+                "flow_width": stroke_weight(cat_total if cat_total > 0 else target_amount * 0.35, flow_ref, 2.5, 18.0),
+                "target_pct": target_pct,
+                "target_pct_input": (f"{target_pct:.1f}".replace(".", ",").rstrip("0").rstrip(",") if target_pct > 0 else ""),
+                "target_amount": target_amount,
+                "budget_diff": budget_diff,
+                "budget_status": budget_status,
+                "bar_fill_pct": bar_fill_pct,
+                "target_marker_pct": target_marker_pct,
             }
         )
-    expense_categories.sort(key=lambda c: (-c["total"], c["name"].lower()))
+    expense_categories.sort(key=lambda c: (-c["total"], -c["target_pct"], c["name"].lower()))
 
     balance_flow_width = stroke_weight(max(balance, 0.0), flow_ref, 2.5, 18.0)
 
@@ -432,6 +486,49 @@ def build_workspace_context(
     goals_flow_width = stroke_weight(goals_monthly_total, flow_ref, 2.5, 18.0)
     free_flow_width = stroke_weight(max(free_after_goals, 0.0), flow_ref, 2.5, 18.0)
     goals_done_count = sum(1 for g in goals if g["is_contributed"])
+
+    # Fechamento mastigado: quanto sobra no bolso de CADA um apos gastos + objetivos
+    shared_goals_monthly = round(sum(g["monthly_this_month"] for g in goals if g["owner"] == "couple"), 2)
+    p1_personal_goals = round(sum(g["monthly_this_month"] for g in goals if g["owner"] == "p1"), 2)
+    p2_personal_goals = round(sum(g["monthly_this_month"] for g in goals if g["owner"] == "p2"), 2)
+    p1_shared_goals_share = round(shared_goals_monthly * (split_p1_pct / 100.0), 2)
+    p2_shared_goals_share = round(shared_goals_monthly - p1_shared_goals_share, 2)
+    p1_total_goals = round(p1_shared_goals_share + p1_personal_goals, 2)
+    p2_total_goals = round(p2_shared_goals_share + p2_personal_goals, 2)
+    p1_total_commitment = round(p1_total_out + p1_total_goals, 2)
+    p2_total_commitment = round(p2_total_out + p2_total_goals, 2)
+    p1_final_leftover = round(p1_income_total - p1_total_commitment, 2)
+    p2_final_leftover = round(p2_income_total - p2_total_commitment, 2)
+    p1_final_pct = (p1_final_leftover / p1_income_total * 100.0) if p1_income_total > 0 else 0.0
+    p2_final_pct = (p2_final_leftover / p2_income_total * 100.0) if p2_income_total > 0 else 0.0
+
+    if split_mode == "equal":
+        split_rule_label = "Meio a meio (50% / 50%)"
+    elif split_mode == "custom":
+        split_rule_label = f"Manual ({format_pct(split_p1_pct)} / {format_pct(split_p2_pct)})"
+    else:
+        split_rule_label = f"Proporcional à renda ({format_pct(split_p1_pct)} / {format_pct(split_p2_pct)})"
+
+    # Soma global da alocacao por percentual
+    goals_target_pct = float(settings.get("goals_target_pct") or 0.0)
+    goals_target_amount = round(total_income * goals_target_pct / 100.0, 2) if (goals_target_pct > 0 and total_income > 0) else 0.0
+    goals_budget_diff = round(goals_target_amount - goals_monthly_total, 2)
+    if goals_target_pct <= 0:
+        goals_budget_status = "none"
+    elif total_income <= 0:
+        goals_budget_status = "no_income"
+    elif goals_monthly_total > goals_target_amount + 0.004:
+        goals_budget_status = "over"
+    elif goals_monthly_total >= goals_target_amount * 0.9:
+        goals_budget_status = "near"
+    else:
+        goals_budget_status = "ok"
+
+    budgets_cat_pct_sum = round(sum(v for v in category_budgets.values() if v > 0), 1)
+    budgets_total_pct = round(budgets_cat_pct_sum + goals_target_pct, 1)
+    budgets_remaining_pct = round(100.0 - budgets_total_pct, 1)
+    budgets_total_amount = round(total_income * budgets_total_pct / 100.0, 2) if total_income > 0 else 0.0
+    has_any_budget = budgets_total_pct > 0
 
     weeks, by_day, insights = build_calendar_data(month, entries, filter_mode)
     selected_date_obj = date(year, mon, selected_day)
@@ -508,6 +605,35 @@ def build_workspace_context(
         "p2_total_out": p2_total_out,
         "p1_leftover": p1_leftover,
         "p2_leftover": p2_leftover,
+        "shared_goals_monthly": shared_goals_monthly,
+        "p1_shared_goals_share": p1_shared_goals_share,
+        "p2_shared_goals_share": p2_shared_goals_share,
+        "p1_personal_goals": p1_personal_goals,
+        "p2_personal_goals": p2_personal_goals,
+        "p1_total_goals": p1_total_goals,
+        "p2_total_goals": p2_total_goals,
+        "p1_total_commitment": p1_total_commitment,
+        "p2_total_commitment": p2_total_commitment,
+        "p1_final_leftover": p1_final_leftover,
+        "p2_final_leftover": p2_final_leftover,
+        "p1_final_pct": p1_final_pct,
+        "p2_final_pct": p2_final_pct,
+        "split_rule_label": split_rule_label,
+        "category_budgets": category_budgets,
+        "goals_target_pct": goals_target_pct,
+        "goals_target_amount": goals_target_amount,
+        "goals_budget_diff": goals_budget_diff,
+        "goals_budget_status": goals_budget_status,
+        "budgets_cat_pct_sum": budgets_cat_pct_sum,
+        "budgets_total_pct": budgets_total_pct,
+        "budgets_remaining_pct": budgets_remaining_pct,
+        "budgets_total_amount": budgets_total_amount,
+        "has_any_budget": has_any_budget,
+        "notes_items": notes_items,
+        "notes_potential_saving": notes_potential_saving,
+        "notes_done_count": notes_done_count,
+        "notes_saved_msg": "",
+        "notes_error": "",
         "p1_flow_width": stroke_weight(p1_income_total, income_ref, 3.0, 20.0),
         "p2_flow_width": stroke_weight(p2_income_total, income_ref, 3.0, 20.0),
         "couple_inc_flow_width": stroke_weight(couple_income_total, income_ref, 2.5, 16.0),
@@ -1362,3 +1488,241 @@ def delete_goal_route(
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
+
+
+# =====================================================
+# ROTAS DE METAS DE PERCENTUAL POR CATEGORIA
+# =====================================================
+def _parse_pct(raw: str) -> float | None:
+    cleaned = raw.strip().replace("%", "").replace(" ", "").replace(",", ".")
+    if not cleaned:
+        return 0.0
+    try:
+        value = float(cleaned)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0.0 or value > 100.0:
+        return None
+    return round(value, 1)
+
+
+def _fmt_pct_input(value: float) -> str:
+    if value <= 0:
+        return ""
+    text = f"{value:.1f}".replace(".", ",")
+    if text.endswith(",0"):
+        text = text[:-2]
+    return text
+
+
+def _build_budget_modal_rows(conn, budgets: dict[str, float]) -> list[dict[str, str]]:
+    all_cats = db.list_all_budget_categories(conn)
+    by_lower = {k.lower(): v for k, v in budgets.items()}
+    return [{"name": cat, "pct": _fmt_pct_input(by_lower.get(cat.lower(), 0.0))} for cat in all_cats]
+
+
+@app.get("/modal/budgets", response_class=HTMLResponse)
+def modal_budgets(
+    request: Request,
+    month: str | None = Query(default=None),
+    filter: str = Query(default="all"),
+    day: int | None = Query(default=None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    ctx = build_workspace_context(target_month, filter, day)
+    with db.db_session() as conn:
+        rows = _build_budget_modal_rows(conn, ctx["category_budgets"])
+    return templates.TemplateResponse(
+        request,
+        "partials/budgets_modal.html",
+        {
+            "month": target_month,
+            "filter_mode": filter,
+            "selected_day": day or 1,
+            "total_income": ctx["total_income"],
+            "goals_target_pct": ctx["goals_target_pct"],
+            "rows": rows,
+            "error_message": "",
+        },
+    )
+
+
+@app.post("/budgets", response_class=HTMLResponse)
+def save_budgets_route(
+    request: Request,
+    cat_name: list[str] = Form(default=[]),
+    cat_pct: list[str] = Form(default=[]),
+    goals_target_pct: str = Form("0"),
+    view_month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(view_month)
+    error_message = ""
+    budgets_map: dict[str, float] = {}
+    rows_echo: list[dict[str, str]] = []
+
+    for name, raw_pct in zip(cat_name, cat_pct):
+        clean_name = name.strip()[:40]
+        if not clean_name:
+            continue
+        parsed = _parse_pct(raw_pct)
+        rows_echo.append({"name": clean_name, "pct": raw_pct.strip()})
+        if parsed is None:
+            error_message = f"Percentual inválido em '{clean_name}'. Use valores entre 0 e 100."
+        elif parsed > 0:
+            budgets_map[clean_name] = parsed
+
+    parsed_goals = _parse_pct(goals_target_pct)
+    if parsed_goals is None:
+        error_message = "Percentual inválido em 'Objetivos'. Use um valor entre 0 e 100."
+        parsed_goals = 0.0
+
+    total_sum = round(sum(budgets_map.values()) + parsed_goals, 1)
+    if not error_message and total_sum > 100.0:
+        error_message = (
+            f"A soma dos percentuais está em {format_pct(total_sum)} (passou de 100%). "
+            "Ajuste alguma categoria para fechar em até 100%."
+        )
+
+    if error_message:
+        ctx_err = build_workspace_context(target_month, filter_mode, selected_day)
+        resp = templates.TemplateResponse(
+            request,
+            "partials/budgets_modal.html",
+            {
+                "month": target_month,
+                "filter_mode": filter_mode,
+                "selected_day": selected_day or 1,
+                "total_income": ctx_err["total_income"],
+                "goals_target_pct": parsed_goals,
+                "rows": rows_echo,
+                "error_message": error_message,
+            },
+            status_code=422,
+        )
+        resp.headers["HX-Retarget"] = "#dialog-content"
+        resp.headers["HX-Reswap"] = "innerHTML"
+        return resp
+
+    db.save_budgets(budgets_map, parsed_goals)
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    response.headers["HX-Trigger"] = "closeModal"
+    return response
+
+
+@app.post("/budgets/single", response_class=HTMLResponse)
+def save_single_budget_route(
+    request: Request,
+    category: str = Form(""),
+    target_pct: str = Form("0"),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    parsed = _parse_pct(target_pct)
+    if parsed is None:
+        return Response("Digite um percentual entre 0 e 100.", status_code=400)
+    db.set_single_budget(category, parsed)
+    ctx = build_workspace_context(valid_month(month), filter_mode, selected_day)
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+# =====================================================
+# ROTAS DO CADERNO LIVRE DE CORTES E IDEIAS
+# =====================================================
+def _notes_context(saved_msg: str = "", error: str = "") -> dict[str, Any]:
+    with db.db_session() as conn:
+        settings = db.get_settings(conn)
+        raw_notes = db.fetch_notes(conn)
+    notes_items = [{**n, "owner_label": owner_label(n["owner"], settings)} for n in raw_notes]
+    potential = round(
+        sum(float(n["estimated_saving"]) for n in notes_items if not n["is_done"] and n["estimated_saving"]),
+        2,
+    )
+    return {
+        "settings": settings,
+        "notes_items": notes_items,
+        "notes_potential_saving": potential,
+        "notes_done_count": sum(1 for n in notes_items if n["is_done"]),
+        "notes_saved_msg": saved_msg,
+        "notes_error": error,
+    }
+
+
+@app.post("/notes", response_class=HTMLResponse)
+def create_note_route(
+    request: Request,
+    text: str = Form(""),
+    kind: str = Form("cut"),
+    estimated_saving: str = Form(""),
+    owner: str = Form("couple"),
+) -> HTMLResponse:
+    clean_text = text.strip()
+    if not clean_text:
+        return templates.TemplateResponse(
+            request,
+            "partials/notes_section.html",
+            _notes_context(error="Escreva o que você quer cortar, revisar ou anotar."),
+            status_code=200,
+        )
+    if len(clean_text) > 140:
+        clean_text = clean_text[:140]
+    clean_kind = kind if kind in ("cut", "adjust", "idea") else "cut"
+    clean_owner = owner if owner in ("p1", "p2", "couple") else "couple"
+    est_val: float | None = None
+    if estimated_saving.strip():
+        parsed = parse_amount_allow_zero(estimated_saving)
+        if parsed is None:
+            return templates.TemplateResponse(
+                request,
+                "partials/notes_section.html",
+                _notes_context(error="Valor estimado inválido (ex: 150 ou 150,50)."),
+                status_code=200,
+            )
+        est_val = parsed if parsed > 0 else None
+
+    db.create_note(clean_text, clean_kind, est_val, clean_owner)
+    return templates.TemplateResponse(
+        request,
+        "partials/notes_section.html",
+        _notes_context(),
+    )
+
+
+@app.post("/notes/{note_id}/toggle", response_class=HTMLResponse)
+def toggle_note_route(request: Request, note_id: int) -> HTMLResponse:
+    res = db.toggle_note_done(note_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Nota não encontrada.")
+    return templates.TemplateResponse(
+        request,
+        "partials/notes_section.html",
+        _notes_context(),
+    )
+
+
+@app.delete("/notes/{note_id}", response_class=HTMLResponse)
+def delete_note_route(request: Request, note_id: int) -> HTMLResponse:
+    ok = db.delete_note(note_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Nota não encontrada.")
+    return templates.TemplateResponse(
+        request,
+        "partials/notes_section.html",
+        _notes_context(),
+    )
+
+
+@app.post("/notes/freeform", response_class=HTMLResponse)
+def save_free_notes_route(
+    request: Request,
+    free_notes: str = Form(""),
+) -> HTMLResponse:
+    db.save_free_notes(free_notes.strip()[:2000])
+    return templates.TemplateResponse(
+        request,
+        "partials/notes_section.html",
+        _notes_context(saved_msg="Rascunho salvo!"),
+    )

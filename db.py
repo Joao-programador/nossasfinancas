@@ -66,11 +66,27 @@ def init_db() -> None:
                     CHECK (split_mode IN ('proportional', 'equal', 'custom')),
                 custom_p1_pct REAL NOT NULL DEFAULT 50.0
                     CHECK (custom_p1_pct >= 0.0 AND custom_p1_pct <= 100.0),
+                goals_target_pct REAL NOT NULL DEFAULT 0.0
+                    CHECK (goals_target_pct >= 0.0 AND goals_target_pct <= 100.0),
+                free_notes TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
-            INSERT OR IGNORE INTO settings (id, partner1_name, partner2_name, split_mode, custom_p1_pct)
-            VALUES (1, 'Você', 'Namorada', 'proportional', 50.0);
+            CREATE TABLE IF NOT EXISTS notes_plan (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                text TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'cut' CHECK (kind IN ('cut', 'adjust', 'idea')),
+                estimated_saving REAL,
+                owner TEXT NOT NULL DEFAULT 'couple' CHECK (owner IN ('p1', 'p2', 'couple')),
+                is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                category TEXT PRIMARY KEY,
+                target_pct REAL NOT NULL CHECK (target_pct >= 0.0 AND target_pct <= 100.0),
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
 
             CREATE TABLE IF NOT EXISTS entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,6 +138,22 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_goal_months_month ON goal_months (month);
             """
         )
+        # Migracao segura para bancos existentes criados antes da coluna goals_target_pct
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(settings)").fetchall()}
+        if "goals_target_pct" not in cols:
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN goals_target_pct REAL NOT NULL DEFAULT 0.0"
+            )
+        if "free_notes" not in cols:
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN free_notes TEXT NOT NULL DEFAULT ''"
+            )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO settings (id, partner1_name, partner2_name, split_mode, custom_p1_pct, goals_target_pct, free_notes)
+            VALUES (1, 'Você', 'Namorada', 'proportional', 50.0, 0.0, '')
+            """
+        )
 
 
 def get_settings(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -132,8 +164,142 @@ def get_settings(conn: sqlite3.Connection) -> dict[str, Any]:
             "partner2_name": "Namorada",
             "split_mode": "proportional",
             "custom_p1_pct": 50.0,
+            "goals_target_pct": 0.0,
         }
-    return dict(row)
+    data = dict(row)
+    data.setdefault("goals_target_pct", 0.0)
+    data.setdefault("free_notes", "")
+    return data
+
+
+# =====================================================
+# CADERNO LIVRE DE CORTES E IDEIAS
+# =====================================================
+def fetch_notes(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT * FROM notes_plan ORDER BY is_done ASC, id DESC"
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["is_done"] = bool(item["is_done"])
+        out.append(item)
+    return out
+
+
+def create_note(text: str, kind: str, estimated_saving: float | None, owner: str) -> int:
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO notes_plan (text, kind, estimated_saving, owner, is_done)
+            VALUES (?, ?, ?, ?, 0)
+            """,
+            (text, kind, round(estimated_saving, 2) if estimated_saving is not None else None, owner),
+        )
+        return int(cur.lastrowid)
+
+
+def toggle_note_done(note_id: int) -> bool | None:
+    with db_session() as conn:
+        row = conn.execute("SELECT is_done FROM notes_plan WHERE id = ?", (note_id,)).fetchone()
+        if not row:
+            return None
+        new_val = 0 if row["is_done"] else 1
+        conn.execute("UPDATE notes_plan SET is_done = ? WHERE id = ?", (new_val, note_id))
+        return bool(new_val)
+
+
+def delete_note(note_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM notes_plan WHERE id = ?", (note_id,))
+        return cur.rowcount > 0
+
+
+def save_free_notes(text: str) -> None:
+    with db_session() as conn:
+        conn.execute(
+            "UPDATE settings SET free_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
+            (text,),
+        )
+
+
+def fetch_category_budgets(conn: sqlite3.Connection) -> dict[str, float]:
+    rows = conn.execute(
+        "SELECT category, target_pct FROM category_budgets ORDER BY category COLLATE NOCASE"
+    ).fetchall()
+    return {r["category"]: float(r["target_pct"]) for r in rows}
+
+
+def save_budgets(budgets: dict[str, float], goals_target_pct: float) -> None:
+    with db_session() as conn:
+        conn.execute("DELETE FROM category_budgets")
+        for cat, pct in budgets.items():
+            clean_cat = cat.strip()
+            if clean_cat and pct > 0:
+                conn.execute(
+                    """
+                    INSERT INTO category_budgets (category, target_pct, updated_at)
+                    VALUES (?, ?, CURRENT_TIMESTAMP)
+                    """,
+                    (clean_cat, round(float(pct), 1)),
+                )
+        conn.execute(
+            """
+            UPDATE settings
+            SET goals_target_pct = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (round(float(goals_target_pct), 1),),
+        )
+
+
+def set_single_budget(category: str, target_pct: float) -> None:
+    clean_cat = category.strip()
+    if not clean_cat:
+        return
+    with db_session() as conn:
+        if target_pct <= 0:
+            conn.execute("DELETE FROM category_budgets WHERE category = ?", (clean_cat,))
+        else:
+            conn.execute(
+                """
+                INSERT INTO category_budgets (category, target_pct, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(category) DO UPDATE
+                SET target_pct = excluded.target_pct, updated_at = CURRENT_TIMESTAMP
+                """,
+                (clean_cat, round(float(target_pct), 1)),
+            )
+
+
+def set_goals_target_pct(target_pct: float) -> None:
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE settings
+            SET goals_target_pct = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (round(float(target_pct), 1),),
+        )
+
+
+def list_all_budget_categories(conn: sqlite3.Connection) -> list[str]:
+    merged: list[str] = list(DEFAULT_EXPENSE_CATEGORIES)
+    seen = {c.lower() for c in merged}
+    for row in conn.execute(
+        """
+        SELECT category FROM entries WHERE kind = 'expense'
+        UNION
+        SELECT category FROM category_budgets
+        ORDER BY category COLLATE NOCASE
+        """
+    ).fetchall():
+        cat = row["category"].strip()
+        if cat and cat.lower() not in seen:
+            merged.append(cat)
+            seen.add(cat.lower())
+    return merged
 
 
 def update_settings(

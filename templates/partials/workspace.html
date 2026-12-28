@@ -69,6 +69,7 @@
     <nav class="topbar-actions" aria-label="Seções da página">
       <a href="#canvas" class="nav-jump">Canvas</a>
       <a href="#objetivos" class="nav-jump">Objetivos</a>
+      <a href="#notas" class="nav-jump">Caderno</a>
       <a href="#calendario" class="nav-jump">Calendário</a>
       <button
         type="button"
@@ -486,14 +487,14 @@
                 <div style="min-width:0;">
                   <span class="split-row-name">{{ settings.partner1_name }} ({{ split_p1_pct|pct }})</span>
                   <span class="split-row-detail tabular">
-                    Casal {{ p1_shared_share|brl }}{% if p1_personal_expenses > 0 %} + Indiv. {{ p1_personal_expenses|brl }}{% endif %}
+                    Gastos {{ p1_total_out|brl }}{% if p1_total_goals > 0 %} + metas {{ p1_total_goals|brl }}{% endif %}
                   </span>
                 </div>
                 <div class="split-row-amt tabular">
-                  <span>{{ p1_total_out|brl }}</span>
+                  <span>{{ p1_total_commitment|brl }}</span>
                   {% if p1_income_total > 0 %}
-                  <span class="split-row-detail {% if p1_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
-                    {% if p1_leftover >= 0 %}sobra {{ p1_leftover|brl }}{% else %}falta {{ p1_leftover|abs|brl }}{% endif %}
+                  <span class="split-row-detail {% if p1_final_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                    {% if p1_final_leftover >= 0 %}sobra {{ p1_final_leftover|brl }}{% else %}falta {{ p1_final_leftover|abs|brl }}{% endif %}
                   </span>
                   {% endif %}
                 </div>
@@ -503,19 +504,22 @@
                 <div style="min-width:0;">
                   <span class="split-row-name">{{ settings.partner2_name }} ({{ split_p2_pct|pct }})</span>
                   <span class="split-row-detail tabular">
-                    Casal {{ p2_shared_share|brl }}{% if p2_personal_expenses > 0 %} + Indiv. {{ p2_personal_expenses|brl }}{% endif %}
+                    Gastos {{ p2_total_out|brl }}{% if p2_total_goals > 0 %} + metas {{ p2_total_goals|brl }}{% endif %}
                   </span>
                 </div>
                 <div class="split-row-amt tabular">
-                  <span>{{ p2_total_out|brl }}</span>
+                  <span>{{ p2_total_commitment|brl }}</span>
                   {% if p2_income_total > 0 %}
-                  <span class="split-row-detail {% if p2_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
-                    {% if p2_leftover >= 0 %}sobra {{ p2_leftover|brl }}{% else %}falta {{ p2_leftover|abs|brl }}{% endif %}
+                  <span class="split-row-detail {% if p2_final_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                    {% if p2_final_leftover >= 0 %}sobra {{ p2_final_leftover|brl }}{% else %}falta {{ p2_final_leftover|abs|brl }}{% endif %}
                   </span>
                   {% endif %}
                 </div>
               </div>
             </div>
+            <a href="#sobra-individual" style="font-size:0.78rem;font-weight:700;color:var(--rose-dark);text-decoration:underline;text-underline-offset:3px;">
+              Ver conta passo a passo no bolso de cada um
+            </a>
 
             {% if not has_any_entry %}
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;padding-top:0.25rem;">
@@ -555,17 +559,46 @@
             <span class="col-dot col-dot-red" aria-hidden="true"></span>
             Para onde vai o dinheiro
           </h3>
-          <span class="tabular" style="font-size:0.8125rem;font-weight:700;color:var(--red-dark);">{{ (total_expenses + goals_monthly_total)|brl }}</span>
+          <div style="display:flex;align-items:center;gap:0.45rem;">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              style="padding:0.22rem 0.58rem;min-height:30px;font-size:0.76rem;border-color:var(--rose-border);color:var(--rose-dark);"
+              hx-get="/modal/budgets?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              Metas %
+            </button>
+            <span class="tabular" style="font-size:0.8125rem;font-weight:700;color:var(--red-dark);">{{ (total_expenses + goals_monthly_total)|brl }}</span>
+          </div>
         </div>
+
+        {% if has_any_budget %}
+        <button
+          type="button"
+          class="budget-summary-strip tabular {% if budgets_remaining_pct < 0 %}is-over{% endif %}"
+          hx-get="/modal/budgets?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          <span>Orçamento planejado: <strong>{{ budgets_total_pct|pct }}</strong>{% if total_income > 0 %} ({{ budgets_total_amount|brl }}){% endif %}</span>
+          <span>
+            {% if budgets_remaining_pct >= 0 %}
+              Livre: {{ budgets_remaining_pct|pct }}
+            {% else %}
+              Passou {{ budgets_remaining_pct|abs|pct }}
+            {% endif %}
+          </span>
+        </button>
+        {% endif %}
 
         {% if expense_categories %}
           {% for cat in expense_categories %}
           <details
             class="cat-node"
             data-flow-right
-            data-flow-color="#ce4254"
+            data-flow-color="{% if cat.budget_status == 'ok' %}#2b8a65{% elif cat.budget_status == 'over' %}#ae2335{% else %}#ce4254{% endif %}"
             data-flow-width="{{ cat.flow_width }}"
-            data-flow-empty="0">
+            data-flow-empty="{{ '1' if cat.entry_count == 0 and cat.target_pct > 0 else '0' }}">
             <summary class="cat-summary">
               <div class="cat-summary-top">
                 <div class="cat-name-wrap">
@@ -574,26 +607,45 @@
                   </svg>
                   <span class="cat-name">{{ cat.name }}</span>
                 </div>
-                <span class="cat-total tabular">{{ cat.total|brl }}</span>
+                <span class="cat-total tabular">
+                  {{ cat.total|brl }}
+                  {% if cat.target_pct > 0 and total_income > 0 %}
+                    <small style="font-weight:600;color:var(--ink-muted);font-size:0.74rem;"> / {{ cat.target_amount|brl }}</small>
+                  {% endif %}
+                </span>
               </div>
               <div class="cat-bar-track" aria-hidden="true">
-                <div class="cat-bar-fill" style="width:{{ '%.1f'|format(cat.pct_income if total_income > 0 else cat.pct_expenses)|replace(',', '.') }}%;max-width:100%;"></div>
+                <div
+                  class="cat-bar-fill {% if cat.budget_status == 'ok' %}is-ok{% elif cat.budget_status == 'near' %}is-near{% elif cat.budget_status == 'over' %}is-over{% endif %}"
+                  style="width:{{ '%.1f'|format(cat.bar_fill_pct) }}%;max-width:100%;"></div>
+                {% if cat.target_marker_pct is not none %}
+                <span class="cat-target-tick" style="left:{{ '%.1f'|format(cat.target_marker_pct) }}%;" title="Meta desejada: {{ cat.target_pct|pct }}"></span>
+                {% endif %}
               </div>
               <div class="cat-meta-row tabular">
                 <span>
-                  {% if total_income > 0 %}
+                  {% if cat.budget_status == 'over' %}
+                    <strong class="text-red">{{ cat.pct_income|pct }} de {{ cat.target_pct|pct }}</strong> · passou {{ cat.budget_diff|abs|brl }}
+                  {% elif cat.budget_status == 'near' %}
+                    <strong>{{ cat.pct_income|pct }} de {{ cat.target_pct|pct }}</strong> · cabe mais {{ cat.budget_diff|brl }}
+                  {% elif cat.budget_status == 'ok' %}
+                    <strong class="text-green">{{ cat.pct_income|pct }} de {{ cat.target_pct|pct }}</strong> · cabe mais {{ cat.budget_diff|brl }}
+                  {% elif cat.budget_status == 'no_income' %}
+                    <strong>Meta: {{ cat.target_pct|pct }}</strong> (adicione renda para ver R$)
+                  {% elif total_income > 0 %}
                     <strong>{{ cat.pct_income|pct }}</strong> da renda · {{ cat.pct_expenses|pct }} dos gastos
                   {% else %}
                     <strong>{{ cat.pct_expenses|pct }}</strong> dos gastos
                   {% endif %}
                 </span>
                 <span class="owner-chip {% if cat.owners_badge == 'Casal' %}is-couple{% elif cat.owners_badge == settings.partner1_name %}is-p1{% endif %}">
-                  {{ cat.owners_badge }} · {{ cat.done_count }}/{{ cat.entry_count }} pago
+                  {% if cat.entry_count > 0 %}{{ cat.owners_badge }} · {{ cat.done_count }}/{{ cat.entry_count }} pago{% else %}Sem gastos{% endif %}
                 </span>
               </div>
             </summary>
 
             <div class="cat-body">
+              {% if cat.entries %}
               <ul class="node-list">
                 {% for item in cat.entries %}
                 <li class="node-row {% if item.is_done %}is-done{% endif %}">
@@ -627,6 +679,36 @@
                 </li>
                 {% endfor %}
               </ul>
+              {% else %}
+              <div class="empty-zone">
+                <span>Nenhum gasto lançado em {{ cat.name }} neste mês ainda.</span>
+              </div>
+              {% endif %}
+
+              <form
+                class="cat-inline-budget"
+                hx-post="/budgets/single"
+                hx-target="#workspace"
+                hx-swap="innerHTML">
+                <input type="hidden" name="category" value="{{ cat.name }}">
+                <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <label for="cat-pct-{{ cat.slug }}">Meta (% da renda)</label>
+                <div style="display:flex;align-items:center;gap:0.35rem;">
+                  <input
+                    id="cat-pct-{{ cat.slug }}"
+                    type="text"
+                    name="target_pct"
+                    inputmode="decimal"
+                    value="{{ cat.target_pct_input }}"
+                    placeholder="0"
+                    class="cat-inline-budget-input tabular">
+                  <span style="font-size:0.78rem;font-weight:700;color:var(--ink-muted);">%</span>
+                  <button type="submit" class="btn btn-outline btn-sm" style="min-height:30px;padding:0.2rem 0.5rem;font-size:0.75rem;">OK</button>
+                </div>
+              </form>
+
               <div class="node-foot">
                 <button
                   type="button"
@@ -695,7 +777,16 @@
             <span class="tabular" style="font-size:0.94rem;font-weight:700;color:var(--rose-dark);">{{ goals_monthly_total|brl }}</span>
           </div>
           <div class="goals-flow-meta tabular">
-            {% if has_any_goal %}
+            {% if goals_budget_status == 'over' %}
+              <span class="text-red"><strong>{{ goals_pct_income|pct }} de {{ goals_target_pct|pct }}</strong> · passou {{ goals_budget_diff|abs|brl }}</span>
+              <span>{{ goals_count }} meta(s)</span>
+            {% elif goals_budget_status in ('ok', 'near') %}
+              <span class="{% if goals_budget_status == 'ok' %}text-green{% endif %}"><strong>{{ goals_pct_income|pct }} de {{ goals_target_pct|pct }}</strong> · cabe mais {{ goals_budget_diff|brl }}</span>
+              <span>{{ goals_done_count }}/{{ goals_count }} guardado</span>
+            {% elif goals_budget_status == 'no_income' %}
+              <span>Meta desejada: <strong>{{ goals_target_pct|pct }}</strong></span>
+              <span>{{ goals_count }} meta(s)</span>
+            {% elif has_any_goal %}
               <span>{{ goals_count }} {% if goals_count == 1 %}meta ativa{% else %}metas ativas{% endif %} · {{ goals_done_count }}/{{ goals_count }} guardado</span>
               <span>{% if total_income > 0 %}<strong>{{ goals_pct_income|pct }}</strong> da renda{% else %}Ver metas{% endif %}</span>
             {% else %}
@@ -731,6 +822,150 @@
           </span>
         </article>
       </div>
+    </div>
+
+    {# ===================================================
+       CONTA FINAL PASSO A PASSO: QUANTO SOBRA NO BOLSO DE CADA UM
+       =================================================== #}
+    <div id="sobra-individual" class="pocket-section" aria-labelledby="pocket-heading">
+      <div class="pocket-head">
+        <div>
+          <h3 id="pocket-heading" class="pocket-title">Quanto sobra no bolso de cada um?</h3>
+          <p class="pocket-sub">Conta direta passo a passo: o que entra menos a parte das contas e dos objetivos em {{ month_label }}.</p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          hx-get="/modal/settings?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          Regra: {{ split_rule_label }}
+        </button>
+      </div>
+
+      <div class="pocket-grid">
+        {# Recibo Parceiro 1 #}
+        <article class="pocket-card {% if p1_income_total > 0 and p1_final_leftover < 0 %}is-deficit{% endif %}">
+          <div class="pocket-card-top">
+            <div class="partner-name-wrap">
+              <span class="initial-badge initial-green" aria-hidden="true">{{ settings.partner1_name[:1]|upper }}</span>
+              <span class="pocket-card-name">{{ settings.partner1_name }}</span>
+            </div>
+            <span class="owner-chip is-p1 tabular">Parte do casal: {{ split_p1_pct|pct }}</span>
+          </div>
+          <div class="pocket-card-body">
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-green">+</span>Entra para {{ settings.partner1_name }}</span>
+              <span class="pocket-line-val text-green">{{ p1_income_total|brl }}</span>
+            </div>
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Contas do casal ({{ split_p1_pct|pct }} de {{ shared_expenses|brl }})</span>
+              <span class="pocket-line-val text-red">-{{ p1_shared_share|brl }}</span>
+            </div>
+            {% if p1_personal_expenses > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Gastos só de {{ settings.partner1_name }}</span>
+              <span class="pocket-line-val text-red">-{{ p1_personal_expenses|brl }}</span>
+            </div>
+            {% endif %}
+            {% if p1_shared_goals_share > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos do casal ({{ split_p1_pct|pct }} de {{ shared_goals_monthly|brl }})</span>
+              <span class="pocket-line-val text-rose">-{{ p1_shared_goals_share|brl }}</span>
+            </div>
+            {% endif %}
+            {% if p1_personal_goals > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos só de {{ settings.partner1_name }}</span>
+              <span class="pocket-line-val text-rose">-{{ p1_personal_goals|brl }}</span>
+            </div>
+            {% endif %}
+
+            <div class="pocket-result tabular">
+              <span class="pocket-result-label">
+                {% if p1_final_leftover >= 0 %}= Sobra livre no bolso{% else %}= Falta para fechar{% endif %}
+              </span>
+              <span class="pocket-result-value {% if p1_final_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                {{ p1_final_leftover|abs|brl if p1_final_leftover < 0 else p1_final_leftover|brl }}
+              </span>
+            </div>
+
+            <p class="pocket-sentence tabular">
+              {% if p1_income_total <= 0 and p1_total_commitment <= 0 %}
+                Adicione a renda de {{ settings.partner1_name }} acima para fazer a conta automaticamente.
+              {% elif p1_final_leftover >= 0 %}
+                <strong>{{ settings.partner1_name }}</strong> paga {{ p1_total_commitment|brl }} no total e fica com <strong>{{ p1_final_leftover|brl }}</strong> livres{% if p1_income_total > 0 %} ({{ p1_final_pct|pct }} do que ganha){% endif %}.
+              {% else %}
+                Faltam <strong>{{ p1_final_leftover|abs|brl }}</strong> para {{ settings.partner1_name }} cobrir tudo. Vale reduzir algum gasto/objetivo ou mudar a divisão.
+              {% endif %}
+            </p>
+          </div>
+        </article>
+
+        {# Recibo Parceiro 2 #}
+        <article class="pocket-card is-rose {% if p2_income_total > 0 and p2_final_leftover < 0 %}is-deficit{% endif %}">
+          <div class="pocket-card-top">
+            <div class="partner-name-wrap">
+              <span class="initial-badge initial-rose" aria-hidden="true">{{ settings.partner2_name[:1]|upper }}</span>
+              <span class="pocket-card-name">{{ settings.partner2_name }}</span>
+            </div>
+            <span class="owner-chip is-couple tabular">Parte do casal: {{ split_p2_pct|pct }}</span>
+          </div>
+          <div class="pocket-card-body">
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-green">+</span>Entra para {{ settings.partner2_name }}</span>
+              <span class="pocket-line-val text-green">{{ p2_income_total|brl }}</span>
+            </div>
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Contas do casal ({{ split_p2_pct|pct }} de {{ shared_expenses|brl }})</span>
+              <span class="pocket-line-val text-red">-{{ p2_shared_share|brl }}</span>
+            </div>
+            {% if p2_personal_expenses > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Gastos só de {{ settings.partner2_name }}</span>
+              <span class="pocket-line-val text-red">-{{ p2_personal_expenses|brl }}</span>
+            </div>
+            {% endif %}
+            {% if p2_shared_goals_share > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos do casal ({{ split_p2_pct|pct }} de {{ shared_goals_monthly|brl }})</span>
+              <span class="pocket-line-val text-rose">-{{ p2_shared_goals_share|brl }}</span>
+            </div>
+            {% endif %}
+            {% if p2_personal_goals > 0 %}
+            <div class="pocket-line tabular">
+              <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos só de {{ settings.partner2_name }}</span>
+              <span class="pocket-line-val text-rose">-{{ p2_personal_goals|brl }}</span>
+            </div>
+            {% endif %}
+
+            <div class="pocket-result tabular">
+              <span class="pocket-result-label">
+                {% if p2_final_leftover >= 0 %}= Sobra livre no bolso{% else %}= Falta para fechar{% endif %}
+              </span>
+              <span class="pocket-result-value {% if p2_final_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                {{ p2_final_leftover|abs|brl if p2_final_leftover < 0 else p2_final_leftover|brl }}
+              </span>
+            </div>
+
+            <p class="pocket-sentence tabular">
+              {% if p2_income_total <= 0 and p2_total_commitment <= 0 %}
+                Adicione a renda de {{ settings.partner2_name }} acima para fazer a conta automaticamente.
+              {% elif p2_final_leftover >= 0 %}
+                <strong>{{ settings.partner2_name }}</strong> paga {{ p2_total_commitment|brl }} no total e fica com <strong>{{ p2_final_leftover|brl }}</strong> livres{% if p2_income_total > 0 %} ({{ p2_final_pct|pct }} do que ganha){% endif %}.
+              {% else %}
+                Faltam <strong>{{ p2_final_leftover|abs|brl }}</strong> para {{ settings.partner2_name }} cobrir tudo. Vale reduzir algum gasto/objetivo ou mudar a divisão.
+              {% endif %}
+            </p>
+          </div>
+        </article>
+      </div>
+
+      {% if couple_income_total > 0 %}
+      <p class="pocket-couple-note tabular">
+        <strong>Renda conjunta da casa:</strong> existem mais <strong>{{ couple_income_total|brl }}</strong> cadastrados como renda dos dois juntos. Somando os dois bolsos + essa renda conjunta, o saldo livre total do mês fecha em <strong>{{ free_after_goals|brl }}</strong>.
+      </p>
+      {% endif %}
     </div>
   </section>
 
@@ -932,7 +1167,20 @@
   </section>
 
   {# ===================================================
-     SECAO 3: CALENDARIO MENSAL
+     SECAO 3: CADERNO LIVRE DE CORTES E IDEIAS
+     =================================================== #}
+  <section id="notas" class="section-block notes-divider" aria-labelledby="notes-heading">
+    <div class="section-head">
+      <div>
+        <h2 id="notes-heading" class="section-title">Caderno de cortes e ideias</h2>
+        <p class="section-subtitle">Espaço livre para anotar gastos que vocês querem cortar ou revisar, mesmo antes de entrar nas contas oficiais.</p>
+      </div>
+    </div>
+    {% include "partials/notes_section.html" %}
+  </section>
+
+  {# ===================================================
+     SECAO 4: CALENDARIO MENSAL
      =================================================== #}
   <section id="calendario" class="section-block calendar-divider" aria-labelledby="calendar-heading">
     <div class="section-head">

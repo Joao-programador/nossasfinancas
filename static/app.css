@@ -1667,6 +1667,490 @@ dialog.app-dialog::backdrop {
 .text-muted { color: var(--ink-muted); }
 
 /* =====================================================
+   METAS % POR CATEGORIA (ALLOCATION + MARKERS + MODAL)
+   ===================================================== */
+.cat-bar-track {
+  position: relative;
+  overflow: visible;
+}
+.cat-bar-fill.is-ok { background: var(--green); }
+.cat-bar-fill.is-near { background: #b5651d; }
+.cat-bar-fill.is-over { background: var(--red); }
+
+.cat-target-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+  border-radius: 2px;
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.budget-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  background: var(--rose-tint);
+  border: 1px solid var(--rose-border);
+  border-radius: var(--radius-sm);
+  padding: 0.48rem 0.72rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--rose-dark);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-sans);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.budget-summary-strip:hover {
+  border-color: var(--rose);
+  background: #f8dfe9;
+}
+.budget-summary-strip.is-over {
+  background: var(--red-tint);
+  border-color: var(--red-border);
+  color: var(--red-dark);
+}
+
+.cat-inline-budget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.48rem 0.8rem;
+  border-top: 1px solid #f2e1e3;
+  background: #fcf7f6;
+  flex-wrap: wrap;
+}
+.cat-inline-budget label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.cat-inline-budget-input {
+  width: 62px;
+  min-height: 30px;
+  padding: 0.22rem 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: right;
+}
+
+/* Modal de metas % */
+.budget-live-summary {
+  background: var(--surface-soft);
+  border: 1px solid var(--rose-border);
+  border-radius: var(--radius-sm);
+  padding: 0.72rem 0.85rem;
+}
+.budget-live-summary.is-over {
+  background: var(--red-tint);
+  border-color: var(--red-border);
+}
+.budget-rows-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+.budget-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 98px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: var(--radius-sm);
+  background: #fcf8f7;
+  border: 1px solid #f0e3e1;
+}
+.budget-edit-row.is-goals-row {
+  background: var(--rose-tint);
+  border-color: var(--rose-border);
+}
+.budget-row-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.budget-input-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.budget-pct-input {
+  min-height: 36px;
+  padding: 0.32rem 0.45rem;
+  text-align: right;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.budget-pct-unit {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.budget-brl-preview {
+  text-align: right;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+/* =====================================================
+   CONTA FINAL: QUANTO SOBRA NO BOLSO DE CADA UM
+   ===================================================== */
+.pocket-section {
+  margin-top: 1.35rem;
+  scroll-margin-top: 76px;
+}
+.pocket-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.pocket-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 1.9vw, 1.56rem);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.pocket-sub {
+  margin: 0.16rem 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+.pocket-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.pocket-card {
+  background: var(--surface);
+  border: 1.5px solid var(--green-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 5px 16px -12px rgba(42, 25, 28, 0.2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.pocket-card.is-rose {
+  border-color: var(--rose-border);
+}
+.pocket-card.is-deficit {
+  border-color: var(--red-border);
+}
+.pocket-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.72rem 1rem;
+  background: var(--green-tint);
+  border-bottom: 1px solid var(--green-border);
+}
+.pocket-card.is-rose .pocket-card-top {
+  background: var(--rose-tint);
+  border-bottom-color: var(--rose-border);
+}
+.pocket-card-name {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.pocket-card-body {
+  padding: 0.85rem 1rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+}
+.pocket-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+.pocket-line-label {
+  min-width: 0;
+  color: var(--ink-muted);
+}
+.pocket-line-op {
+  display: inline-block;
+  width: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pocket-line-val {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.pocket-result {
+  margin-top: 0.35rem;
+  padding-top: 0.65rem;
+  border-top: 1.5px dashed var(--border-strong);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.pocket-result-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.pocket-result-value {
+  font-size: clamp(1.28rem, 2vw, 1.56rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.pocket-sentence {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  background: var(--surface-soft);
+  padding: 0.52rem 0.7rem;
+  border-radius: var(--radius-sm);
+}
+.pocket-card.is-deficit .pocket-sentence {
+  background: var(--red-tint);
+  color: var(--red-dark);
+}
+.pocket-couple-note {
+  margin: 0.7rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  padding: 0.55rem 0.85rem;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* =====================================================
+   CADERNO LIVRE DE CORTES E IDEIAS
+   ===================================================== */
+.notes-divider {
+  border-top: 1px solid var(--border);
+}
+
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(270px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.notes-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 14px -10px rgba(42, 25, 28, 0.18);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.notes-add-form {
+  padding: 0.85rem 0.95rem;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.notes-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.notes-select {
+  width: auto;
+  min-width: 96px;
+  min-height: 38px;
+  padding: 0.36rem 0.55rem;
+  font-size: 0.84rem;
+}
+.notes-est-input {
+  width: 116px;
+  min-height: 38px;
+  padding: 0.36rem 0.55rem;
+  font-size: 0.84rem;
+}
+
+.notes-saving-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.52rem 0.95rem;
+  background: var(--green-tint);
+  border-bottom: 1px solid var(--green-border);
+  font-size: 0.8rem;
+  color: var(--green-dark);
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notes-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.68rem 0.95rem;
+  border-bottom: 1px solid #f0e3e1;
+  transition: background-color 140ms ease;
+}
+.notes-row:last-child {
+  border-bottom: none;
+}
+.notes-row:hover {
+  background: var(--surface-soft);
+}
+.notes-row.is-done {
+  opacity: 0.65;
+}
+.notes-row-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.notes-row-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+.notes-row.is-done .notes-row-text {
+  text-decoration: line-through;
+}
+.notes-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.notes-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.08rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+.notes-tag.is-cut {
+  background: var(--red-tint);
+  color: var(--red-dark);
+  border-color: var(--red-border);
+}
+.notes-tag.is-adjust {
+  background: var(--rose-tint);
+  color: var(--rose-dark);
+  border-color: var(--rose-border);
+}
+.notes-tag.is-idea {
+  background: var(--green-tint);
+  color: var(--green-dark);
+  border-color: var(--green-border);
+}
+
+.notes-pad-card {
+  background: var(--surface);
+  border: 1px solid var(--rose-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 14px -10px rgba(42, 25, 28, 0.18);
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.notes-pad-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.notes-pad-title {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.notes-textarea {
+  width: 100%;
+  min-height: 168px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.7rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  line-height: 30px;
+  color: var(--ink);
+  background-color: #fffdfa;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 29px,
+    rgba(181, 48, 94, 0.13) 30px
+  );
+  background-attachment: local;
+}
+.notes-textarea:focus {
+  border-color: var(--rose);
+}
+.notes-pad-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .notes-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .pocket-grid {
+    grid-template-columns: 1fr;
+  }
+  .budget-edit-row {
+    grid-template-columns: minmax(0, 1fr) 82px 84px;
+    gap: 0.4rem;
+  }
+}
+
+/* =====================================================
    CHERRY MOTIF
    ===================================================== */
 .cherry-sway {
