@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Canvas visual, objetivos e calendário mensal para organizar as finanças do casal em uma única página.">
+  <meta name="theme-color" content="#faf0ec">
+  <title>Nossas Finanças</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 8C15 13 13 18 11.5 22M18 8C21 13 23 18 24.5 22.5' fill='none' stroke='%231b664a' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M18 8C20 4 24 3 27 4.2C25 7.8 21.5 9.2 18 8Z' fill='%232b8a65'/%3E%3Ccircle cx='11.5' cy='24.5' r='6.5' fill='%23ae2335'/%3E%3Ccircle cx='24.5' cy='25.2' r='6.5' fill='%23b5305e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js" defer></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" defer></script>
+</head>
+<body>
+  <a href="#canvas" class="skip-link">Pular para o canvas</a>
+
+  {# Camada leve de arte botanica de caderninho de cerejas (zero custo de JS/CPU) #}
+  <div class="paper-art" aria-hidden="true">
+    <svg class="paper-branch paper-branch-tr" viewBox="0 0 220 180" fill="none">
+      <path d="M225 14C178 24 134 46 96 76C72 95 50 110 26 118" stroke="#1b664a" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M138 45C130 22 146 6 168 10C160 28 148 39 138 45Z" fill="#2b8a65"/>
+      <path d="M112 63C90 54 78 36 86 20C106 30 112 46 112 63Z" fill="#2b8a65" fill-opacity="0.72"/>
+      <path d="M150 40C156 62 162 84 158 106" stroke="#1b664a" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M150 40C170 58 184 76 190 98" stroke="#1b664a" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="155" cy="112" r="14" fill="#ae2335"/>
+      <circle cx="192" cy="105" r="13" fill="#b5305e"/>
+      <path d="M149 106A7 7 0 0 1 154 102" stroke="#fcebed" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M186 99A6.5 6.5 0 0 1 191 95.5" stroke="#fbeaf0" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="72" cy="96" r="4.5" fill="#e5b5c6"/>
+      <circle cx="64" cy="92" r="4.5" fill="#f3cfd9"/>
+      <circle cx="68" cy="84" r="4.5" fill="#f3cfd9"/>
+      <circle cx="76" cy="86" r="4.5" fill="#e5b5c6"/>
+      <circle cx="70" cy="90" r="2.2" fill="#b5305e"/>
+    </svg>
+
+    <svg class="paper-branch paper-branch-bl" viewBox="0 0 210 160" fill="none">
+      <path d="M-8 142C36 128 76 106 112 80C132 66 150 56 170 50" stroke="#1b664a" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M62 114C56 90 70 72 90 72C86 92 75 106 62 114Z" fill="#2b8a65" fill-opacity="0.85"/>
+      <path d="M88 97C94 114 98 128 96 142" stroke="#1b664a" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M88 97C108 108 120 118 128 134" stroke="#1b664a" stroke-width="1.7" stroke-linecap="round"/>
+      <circle cx="94" cy="146" r="11.5" fill="#b5305e"/>
+      <circle cx="131" cy="139" r="11" fill="#ae2335"/>
+      <path d="M89 141A5.8 5.8 0 0 1 93 137.5" stroke="#fbeaf0" stroke-width="2" stroke-linecap="round"/>
+      <path d="M126 134A5.5 5.5 0 0 1 130 131" stroke="#fcebed" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="146" cy="60" r="4" fill="#f3cfd9"/>
+      <circle cx="152" cy="54" r="4" fill="#e5b5c6"/>
+      <circle cx="158" cy="60" r="4" fill="#f3cfd9"/>
+      <circle cx="152" cy="65" r="4" fill="#e5b5c6"/>
+      <circle cx="152" cy="60" r="2" fill="#ae2335"/>
+    </svg>
+  </div>
+
+  <div id="global-indicator" class="htmx-status" role="status" aria-live="polite">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+    </svg>
+    <span>Atualizando...</span>
+  </div>
+
+  <div id="global-error" class="page-shell" style="padding-top:0.75rem;position:relative;z-index:25;" hidden role="alert">
+    <div class="error-banner">
+      <span id="global-error-text">Não foi possível completar a ação.</span>
+      <button type="button" class="btn btn-sm btn-red-soft" onclick="hideGlobalError()">Fechar</button>
+    </div>
+  </div>
+
+  {% block body %}{% endblock %}
+
+  <dialog id="app-dialog" class="app-dialog" aria-labelledby="dialog-title">
+    <div id="dialog-content"></div>
+  </dialog>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

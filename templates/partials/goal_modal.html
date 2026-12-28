@@ -1,0 +1,166 @@
+<div
+  data-owner="{{ form.owner }}"
+  x-data="{ owner: 'couple', confirmDelete: false }"
+  x-init="owner = $el.dataset.owner;">
+  <div class="dialog-head">
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+      <svg width="22" height="22" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="M18 9C15.5 14 13.5 18 12.2 21.5" stroke="#1b664a" stroke-width="2.4" stroke-linecap="round"></path>
+        <path d="M18 9C20.5 13.5 22.8 18 24.4 21.8" stroke="#1b664a" stroke-width="2.4" stroke-linecap="round"></path>
+        <path d="M18 9C19.6 5.2 23.2 4 26.5 4.8C24.8 8.2 21.8 9.8 18 9Z" fill="#2b8a65"></path>
+        <circle cx="11.8" cy="24.5" r="6.2" fill="#ae2335"></circle>
+        <circle cx="24.2" cy="25.2" r="6.2" fill="#b5305e"></circle>
+        <path d="M9.6 22.4A3.1 3.1 0 0 1 11.4 20.6" stroke="#fcebed" stroke-width="1.5" stroke-linecap="round"></path>
+        <path d="M22 23.1A3.1 3.1 0 0 1 23.8 21.3" stroke="#fbeaf0" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+      <h2 id="dialog-title" class="dialog-title">
+        {% if mode == 'edit' %}Editar objetivo{% else %}Novo objetivo{% endif %}
+      </h2>
+    </div>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <form
+    class="dialog-body"
+    hx-post="{% if mode == 'edit' %}/goals/{{ goal_id }}{% else %}/goals{% endif %}"
+    hx-target="#workspace"
+    hx-swap="innerHTML"
+    novalidate>
+    <input type="hidden" name="view_month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+
+    <div class="field">
+      <label class="field-label" for="goal-title">Nome do objetivo</label>
+      <input
+        id="goal-title"
+        name="title"
+        type="text"
+        maxlength="60"
+        required
+        value="{{ form.title }}"
+        placeholder="Ex: Viagem, Reserva, Casa própria"
+        class="field-input {% if errors.title %}has-error{% endif %}">
+      {% if errors.title %}<p class="field-error">{{ errors.title }}</p>{% endif %}
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="goal-target">Meta total (R$)</label>
+        <input
+          id="goal-target"
+          name="target_amount"
+          type="text"
+          inputmode="decimal"
+          required
+          value="{{ form.target_amount }}"
+          placeholder="Ex: 10000,00"
+          class="field-input tabular {% if errors.target_amount %}has-error{% endif %}">
+        {% if errors.target_amount %}<p class="field-error">{{ errors.target_amount }}</p>{% endif %}
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="goal-monthly">Aporte mensal padrão (R$)</label>
+        <input
+          id="goal-monthly"
+          name="monthly_planned"
+          type="text"
+          inputmode="decimal"
+          value="{{ form.monthly_planned }}"
+          placeholder="Ex: 500,00"
+          class="field-input tabular {% if errors.monthly_planned %}has-error{% endif %}">
+        {% if errors.monthly_planned %}<p class="field-error">{{ errors.monthly_planned }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="goal-saved">Já guardado fora dos meses (R$)</label>
+        <input
+          id="goal-saved"
+          name="saved_amount"
+          type="text"
+          inputmode="decimal"
+          value="{{ form.saved_amount }}"
+          placeholder="0,00"
+          class="field-input tabular {% if errors.saved_amount %}has-error{% endif %}">
+        {% if errors.saved_amount %}<p class="field-error">{{ errors.saved_amount }}</p>{% endif %}
+        <p class="field-hint">Os aportes marcados como guardados somam automaticamente aqui.</p>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="goal-due">Prazo desejado (opcional)</label>
+        <input
+          id="goal-due"
+          name="due_month"
+          type="month"
+          value="{{ form.due_month }}"
+          class="field-input tabular {% if errors.due_month %}has-error{% endif %}">
+        {% if errors.due_month %}<p class="field-error">{{ errors.due_month }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="goal-owner">De quem é a meta</label>
+        <select id="goal-owner" name="owner" x-model="owner" class="field-input">
+          <option value="couple">Casal (juntos)</option>
+          <option value="p1">{{ settings.partner1_name }}</option>
+          <option value="p2">{{ settings.partner2_name }}</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="goal-notes">Observação (opcional)</label>
+        <input
+          id="goal-notes"
+          name="notes"
+          type="text"
+          maxlength="200"
+          value="{{ form.notes }}"
+          placeholder="Ex: Guardar no CDB"
+          class="field-input {% if errors.notes %}has-error{% endif %}">
+        {% if errors.notes %}<p class="field-error">{{ errors.notes }}</p>{% endif %}
+      </div>
+    </div>
+
+    {% if mode == 'edit' %}
+    <div x-show="confirmDelete" x-cloak class="delete-box">
+      <strong style="font-size:0.85rem;color:var(--red-dark);">Excluir este objetivo e o histórico dele?</strong>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <button
+          type="button"
+          class="btn btn-sm"
+          style="background:var(--red);color:#fff;"
+          hx-delete="/goals/{{ goal_id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-params="none"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Confirmar exclusão
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="confirmDelete = false">Cancelar</button>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="dialog-actions">
+      {% if mode == 'edit' %}
+      <button
+        type="button"
+        class="btn btn-red-soft btn-sm"
+        style="margin-right:auto;"
+        @click="confirmDelete = true"
+        x-show="!confirmDelete">
+        Excluir
+      </button>
+      {% endif %}
+      <button type="button" class="btn btn-ghost" onclick="closeAppDialog()">Cancelar</button>
+      <button type="submit" class="btn btn-rose">Salvar objetivo</button>
+    </div>
+  </form>
+</div>

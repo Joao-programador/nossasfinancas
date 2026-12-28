@@ -1,0 +1,215 @@
+<div
+  data-kind="{{ form.kind }}"
+  data-owner="{{ form.owner }}"
+  x-data="{
+    kind: 'expense',
+    owner: 'couple',
+    confirmDelete: false,
+    incomeCats: [],
+    expenseCats: []
+  }"
+  x-init="
+    kind = $el.dataset.kind;
+    owner = $el.dataset.owner;
+    incomeCats = JSON.parse($refs.incomeCatsJson.textContent);
+    expenseCats = JSON.parse($refs.expenseCatsJson.textContent);
+  ">
+  <script type="application/json" x-ref="incomeCatsJson">{{ income_categories|tojson }}</script>
+  <script type="application/json" x-ref="expenseCatsJson">{{ expense_categories|tojson }}</script>
+  <div class="dialog-head">
+    <h2 id="dialog-title" class="dialog-title">
+      {% if mode == 'edit' %}Editar lançamento{% else %}Novo lançamento{% endif %}
+    </h2>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <form
+    class="dialog-body"
+    hx-post="{% if mode == 'edit' %}/entries/{{ entry_id }}{% else %}/entries{% endif %}"
+    hx-target="#workspace"
+    hx-swap="innerHTML"
+    novalidate>
+    <input type="hidden" name="view_month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+
+    {# Tipo: Entrada ou Gasto #}
+    <div class="kind-switch" role="radiogroup" aria-label="Tipo de lançamento">
+      <label class="kind-option" :class="kind === 'income' ? 'is-income-active' : ''">
+        <input type="radio" name="kind" value="income" x-model="kind" @change="if (owner === 'couple' && '{{ mode }}' === 'create') owner = 'p1'">
+        <span class="col-dot col-dot-green" aria-hidden="true"></span>
+        <span>Entrada (renda)</span>
+      </label>
+      <label class="kind-option" :class="kind === 'expense' ? 'is-expense-active' : ''">
+        <input type="radio" name="kind" value="expense" x-model="kind" @change="if ('{{ mode }}' === 'create') owner = 'couple'">
+        <span class="col-dot col-dot-red" aria-hidden="true"></span>
+        <span>Gasto (saída)</span>
+      </label>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="entry-title">Nome do lançamento</label>
+      <input
+        id="entry-title"
+        name="title"
+        type="text"
+        maxlength="60"
+        required
+        value="{{ form.title }}"
+        placeholder="Ex: Salário, Aluguel, Mercado"
+        class="field-input {% if errors.title %}has-error{% endif %}">
+      {% if errors.title %}<p class="field-error">{{ errors.title }}</p>{% endif %}
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="entry-amount">Valor (R$)</label>
+        <input
+          id="entry-amount"
+          name="amount"
+          type="text"
+          inputmode="decimal"
+          required
+          value="{{ form.amount }}"
+          placeholder="Ex: 1500,00"
+          class="field-input tabular {% if errors.amount %}has-error{% endif %}">
+        {% if errors.amount %}<p class="field-error">{{ errors.amount }}</p>{% endif %}
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="entry-day">Dia do mês</label>
+        <input
+          id="entry-day"
+          name="due_day"
+          type="number"
+          min="1"
+          max="31"
+          required
+          value="{{ form.due_day }}"
+          class="field-input tabular {% if errors.due_day %}has-error{% endif %}">
+        {% if errors.due_day %}<p class="field-error">{{ errors.due_day }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="entry-category">Categoria</label>
+        <input
+          id="entry-category"
+          name="category"
+          type="text"
+          maxlength="40"
+          value="{{ form.category }}"
+          list="category-suggestions"
+          placeholder="Ex: Moradia"
+          class="field-input {% if errors.category %}has-error{% endif %}">
+        <datalist id="category-suggestions">
+          <template x-for="cat in (kind === 'income' ? incomeCats : expenseCats)" :key="cat">
+            <option :value="cat"></option>
+          </template>
+        </datalist>
+        {% if errors.category %}<p class="field-error">{{ errors.category }}</p>{% endif %}
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="entry-owner">De quem é</label>
+        <select id="entry-owner" name="owner" x-model="owner" class="field-input">
+          <option value="p1">{{ settings.partner1_name }}</option>
+          <option value="p2">{{ settings.partner2_name }}</option>
+          <option value="couple">Casal (juntos)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field-grid-2" style="align-items:end;">
+      <div class="field">
+        <label class="field-label" for="entry-month">A partir do mês</label>
+        <input
+          id="entry-month"
+          name="start_month"
+          type="month"
+          required
+          value="{{ form.start_month }}"
+          class="field-input tabular {% if errors.start_month %}has-error{% endif %}">
+        {% if errors.start_month %}<p class="field-error">{{ errors.start_month }}</p>{% endif %}
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" name="is_recurring" value="1" {% if form.is_recurring %}checked{% endif %}>
+        <span>Repetir todo mês</span>
+      </label>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="entry-notes">Observação (opcional)</label>
+      <input
+        id="entry-notes"
+        name="notes"
+        type="text"
+        maxlength="200"
+        value="{{ form.notes }}"
+        placeholder="Algum detalhe para lembrar"
+        class="field-input {% if errors.notes %}has-error{% endif %}">
+      {% if errors.notes %}<p class="field-error">{{ errors.notes }}</p>{% endif %}
+    </div>
+
+    {% if mode == 'edit' %}
+    <div x-show="confirmDelete" x-cloak class="delete-box">
+      <strong style="font-size:0.85rem;color:var(--red-dark);">Como deseja excluir este lançamento?</strong>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        {% if form.is_recurring %}
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          hx-delete="/entries/{{ entry_id }}?month={{ month }}&scope=this_month&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-params="none"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Só neste mês
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          hx-delete="/entries/{{ entry_id }}?month={{ month }}&scope=from_month&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-params="none"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Daqui para frente
+        </button>
+        {% endif %}
+        <button
+          type="button"
+          class="btn btn-sm"
+          style="background:var(--red);color:#fff;"
+          hx-delete="/entries/{{ entry_id }}?month={{ month }}&scope=all&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-params="none"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Excluir tudo
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="confirmDelete = false">Cancelar</button>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="dialog-actions">
+      {% if mode == 'edit' %}
+      <button
+        type="button"
+        class="btn btn-red-soft btn-sm"
+        style="margin-right:auto;"
+        @click="confirmDelete = true"
+        x-show="!confirmDelete">
+        Excluir
+      </button>
+      {% endif %}
+      <button type="button" class="btn btn-ghost" onclick="closeAppDialog()">Cancelar</button>
+      <button type="submit" class="btn btn-rose">Salvar lançamento</button>
+    </div>
+  </form>
+</div>

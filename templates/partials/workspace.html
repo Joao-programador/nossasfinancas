@@ -1,0 +1,1143 @@
+{# Topbar #}
+<header class="topbar">
+  <div class="page-shell topbar-inner">
+    <div class="brand-group">
+      <svg class="brand-mark cherry-sway" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="M18 8C15.2 13.2 13 17.8 11.6 22" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+        <path d="M18 8C20.8 13.2 23 17.8 24.4 22.5" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+        <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
+        <circle cx="11.5" cy="24.4" r="6.8" fill="#ae2335"></circle>
+        <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+        <path d="M9.1 22.1A3.3 3.3 0 0 1 11 20.1" stroke="#fcebed" stroke-width="1.6" stroke-linecap="round"></path>
+        <path d="M22.1 22.9A3.3 3.3 0 0 1 24 20.9" stroke="#fbeaf0" stroke-width="1.6" stroke-linecap="round"></path>
+      </svg>
+      <div style="min-width:0;">
+        <h1 class="brand-title">Nossas Finanças</h1>
+      </div>
+      <button
+        type="button"
+        class="couple-trigger"
+        hx-get="/modal/settings?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML"
+        aria-label="Editar nomes do casal e regra de divisão">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;">{{ settings.partner1_name }} e {{ settings.partner2_name }}</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="month-nav" role="group" aria-label="Navegar entre meses">
+      <button
+        type="button"
+        class="btn-icon"
+        hx-get="/workspace?month={{ prev_month }}&filter={{ filter_mode }}"
+        hx-target="#workspace"
+        hx-swap="innerHTML"
+        aria-label="Mês anterior">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+      <span class="month-label" aria-live="polite">{{ month_label }}</span>
+      <button
+        type="button"
+        class="btn-icon"
+        hx-get="/workspace?month={{ next_month }}&filter={{ filter_mode }}"
+        hx-target="#workspace"
+        hx-swap="innerHTML"
+        aria-label="Próximo mês">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+      {% if not is_current_month %}
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost"
+        style="color:var(--rose-dark);"
+        hx-get="/workspace?month={{ current_month }}&filter={{ filter_mode }}"
+        hx-target="#workspace"
+        hx-swap="innerHTML">
+        Hoje
+      </button>
+      {% endif %}
+    </div>
+
+    <nav class="topbar-actions" aria-label="Seções da página">
+      <a href="#canvas" class="nav-jump">Canvas</a>
+      <a href="#objetivos" class="nav-jump">Objetivos</a>
+      <a href="#calendario" class="nav-jump">Calendário</a>
+      <button
+        type="button"
+        class="btn btn-rose"
+        hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Lançar</span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main class="page-shell">
+  {# ===================================================
+     SECAO 1: CANVAS VISUAL DE FLUXO
+     =================================================== #}
+  <section id="canvas" class="section-block" aria-labelledby="canvas-heading">
+    <div class="section-head">
+      <div>
+        <div style="display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;">
+          <h2 id="canvas-heading" class="section-title">Canvas de fluxo do mês</h2>
+          <p class="notebook-note">a gente organiza juntinho, um mês de cada vez</p>
+        </div>
+        <p class="section-subtitle">
+          {% if has_any_entry or has_any_goal %}
+            De onde vem cada real, quanto vai para cada gasto e objetivo, e o que fica livre em {{ month_label }}.
+          {% else %}
+            Adicione as rendas de cada um, os gastos e as metas para ver as curvas, percentuais e divisão em tempo real.
+          {% endif %}
+        </p>
+      </div>
+      {% if has_any_entry %}
+      <div class="filter-strip" aria-label="Progresso do mês">
+        <span class="insight-item tabular">
+          <span class="col-dot col-dot-green" aria-hidden="true"></span>
+          <span>Recebidos: <strong>{{ done_income_count }}/{{ income_count }}</strong> ({{ done_income_total|brl }})</span>
+        </span>
+        <span class="insight-item tabular">
+          <span class="col-dot col-dot-red" aria-hidden="true"></span>
+          <span>Pagos: <strong>{{ done_expense_count }}/{{ expense_count }}</strong> ({{ done_expense_total|brl }})</span>
+        </span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="canvas-stage" id="flow-canvas">
+      {# COLUNA 1: FONTES DE RENDA (VERDE) #}
+      <div class="canvas-col canvas-col-income">
+        <div class="canvas-col-label">
+          <h3 class="canvas-col-title">
+            <span class="col-dot col-dot-green" aria-hidden="true"></span>
+            Fontes de renda
+          </h3>
+          <span class="tabular" style="font-size:0.8125rem;font-weight:700;color:var(--green-dark);">{{ total_income|brl }}</span>
+        </div>
+
+        {# Parceiro 1 #}
+        <article
+          class="node-card node-card-income"
+          data-flow-left
+          data-flow-color="#2b8a65"
+          data-flow-width="{{ p1_flow_width }}"
+          data-flow-empty="{{ '0' if p1_incomes else '1' }}">
+          <div class="node-card-partner-head">
+            <div class="partner-name-wrap">
+              <span class="initial-badge initial-green" aria-hidden="true">{{ settings.partner1_name[:1]|upper }}</span>
+              <span class="partner-title">{{ settings.partner1_name }}</span>
+            </div>
+            <div class="partner-subtotal tabular">
+              <span class="partner-subtotal-val">{{ p1_income_total|brl }}</span>
+              <span class="partner-subtotal-pct">
+                {% if total_income > 0 %}{{ p1_income_pct|pct }} da casa{% else %}0% da casa{% endif %}
+              </span>
+            </div>
+          </div>
+
+          {% if p1_incomes %}
+          <ul class="node-list">
+            {% for item in p1_incomes %}
+            <li class="node-row {% if item.is_done %}is-done{% endif %}">
+              <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <button
+                  type="submit"
+                  class="check-btn {% if item.is_done %}is-checked-income{% endif %}"
+                  aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como recebido"
+                  title="{% if item.is_done %}Recebido (clique para desmarcar){% else %}Marcar como recebido{% endif %}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
+              </form>
+              <button
+                type="button"
+                class="node-row-main"
+                hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                <span class="node-row-title">{{ item.title }}</span>
+                <span class="node-row-meta tabular">Dia {{ "%02d"|format(item.display_day) }} · {{ item.category }}{% if item.is_recurring %} · Mensal{% else %} · Avulso{% endif %}</span>
+              </button>
+              <div class="node-row-amount tabular">
+                <span class="node-row-val text-green">{{ item.amount|brl }}</span>
+                <span class="node-row-pct">{{ item.pct_income|pct }}</span>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="empty-zone">
+            <strong>Nenhuma renda de {{ settings.partner1_name }}</strong>
+            <span>Salário, freela, benefício ou renda extra que entra neste mês.</span>
+          </div>
+          {% endif %}
+
+          <div class="node-foot">
+            <button
+              type="button"
+              class="inline-add-btn"
+              hx-get="/modal/entry/new?month={{ month }}&kind=income&owner=p1&day={{ selected_day }}&filter={{ filter_mode }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              + Adicionar renda de {{ settings.partner1_name }}
+            </button>
+          </div>
+        </article>
+
+        {# Parceiro 2 #}
+        <article
+          class="node-card node-card-income"
+          data-flow-left
+          data-flow-color="#d45b84"
+          data-flow-width="{{ p2_flow_width }}"
+          data-flow-empty="{{ '0' if p2_incomes else '1' }}">
+          <div class="node-card-partner-head is-rose">
+            <div class="partner-name-wrap">
+              <span class="initial-badge initial-rose" aria-hidden="true">{{ settings.partner2_name[:1]|upper }}</span>
+              <span class="partner-title">{{ settings.partner2_name }}</span>
+            </div>
+            <div class="partner-subtotal tabular">
+              <span class="partner-subtotal-val text-green">{{ p2_income_total|brl }}</span>
+              <span class="partner-subtotal-pct">
+                {% if total_income > 0 %}{{ p2_income_pct|pct }} da casa{% else %}0% da casa{% endif %}
+              </span>
+            </div>
+          </div>
+
+          {% if p2_incomes %}
+          <ul class="node-list">
+            {% for item in p2_incomes %}
+            <li class="node-row {% if item.is_done %}is-done{% endif %}">
+              <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <button
+                  type="submit"
+                  class="check-btn {% if item.is_done %}is-checked-income{% endif %}"
+                  aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como recebido"
+                  title="{% if item.is_done %}Recebido (clique para desmarcar){% else %}Marcar como recebido{% endif %}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
+              </form>
+              <button
+                type="button"
+                class="node-row-main"
+                hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                <span class="node-row-title">{{ item.title }}</span>
+                <span class="node-row-meta tabular">Dia {{ "%02d"|format(item.display_day) }} · {{ item.category }}{% if item.is_recurring %} · Mensal{% else %} · Avulso{% endif %}</span>
+              </button>
+              <div class="node-row-amount tabular">
+                <span class="node-row-val text-green">{{ item.amount|brl }}</span>
+                <span class="node-row-pct">{{ item.pct_income|pct }}</span>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="empty-zone">
+            <strong>Nenhuma renda de {{ settings.partner2_name }}</strong>
+            <span>Adicione todas as fontes para ver a proporção exata do casal.</span>
+          </div>
+          {% endif %}
+
+          <div class="node-foot">
+            <button
+              type="button"
+              class="inline-add-btn is-rose"
+              hx-get="/modal/entry/new?month={{ month }}&kind=income&owner=p2&day={{ selected_day }}&filter={{ filter_mode }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              + Adicionar renda de {{ settings.partner2_name }}
+            </button>
+          </div>
+        </article>
+
+        {# Rendas conjuntas (somente se houver) #}
+        {% if couple_incomes %}
+        <article
+          class="node-card node-card-income"
+          data-flow-left
+          data-flow-color="#2b8a65"
+          data-flow-width="{{ couple_inc_flow_width }}"
+          data-flow-empty="0">
+          <div class="node-card-partner-head">
+            <div class="partner-name-wrap">
+              <span class="initial-badge initial-green" aria-hidden="true">C</span>
+              <span class="partner-title">Renda conjunta</span>
+            </div>
+            <div class="partner-subtotal tabular">
+              <span class="partner-subtotal-val">{{ couple_income_total|brl }}</span>
+              <span class="partner-subtotal-pct">{{ couple_income_pct|pct }} da casa</span>
+            </div>
+          </div>
+          <ul class="node-list">
+            {% for item in couple_incomes %}
+            <li class="node-row {% if item.is_done %}is-done{% endif %}">
+              <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <button
+                  type="submit"
+                  class="check-btn {% if item.is_done %}is-checked-income{% endif %}"
+                  aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como recebido">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
+              </form>
+              <button
+                type="button"
+                class="node-row-main"
+                hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                <span class="node-row-title">{{ item.title }}</span>
+                <span class="node-row-meta tabular">Dia {{ "%02d"|format(item.display_day) }} · {{ item.category }}</span>
+              </button>
+              <div class="node-row-amount tabular">
+                <span class="node-row-val text-green">{{ item.amount|brl }}</span>
+                <span class="node-row-pct">{{ item.pct_income|pct }}</span>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+        </article>
+        {% endif %}
+      </div>
+
+      {# CURVAS SVG ESQUERDA #}
+      <div class="flow-svg-slot" id="flow-slot-left" aria-hidden="true">
+        <svg class="flow-svg" id="flow-svg-left"></svg>
+      </div>
+
+      {# COLUNA 2: CENTRAL DO CASAL (ROSA - PONTO FOCAL) #}
+      <div class="canvas-col canvas-col-hub">
+        <div class="canvas-col-label">
+          <h3 class="canvas-col-title">
+            <span class="col-dot col-dot-rose" aria-hidden="true"></span>
+            Resumo do casal
+          </h3>
+          <span style="font-size:0.78rem;color:var(--ink-muted);font-weight:600;">{{ month_label_short }}</span>
+        </div>
+
+        <article class="hub-card" data-flow-hub>
+          <div class="hub-header">
+            <div style="min-width:0;">
+              <p class="hub-label">Total de entradas do mês</p>
+              <p class="hub-total tabular" data-hub-total="{{ '%.2f'|format(total_income) }}">{{ total_income|brl }}</p>
+              <p class="hub-subnote">
+                {% if total_income > 0 %}
+                  Somando {{ income_count }} {% if income_count == 1 %}fonte cadastrada{% else %}fontes cadastradas{% endif %}
+                {% else %}
+                  Comece cadastrando uma renda ao lado
+                {% endif %}
+              </p>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.35rem;flex-shrink:0;">
+              <span class="hub-cherry-badge cherry-sway" aria-hidden="true" title="Nossas cerejas">
+                <svg width="18" height="18" viewBox="0 0 36 36" fill="none">
+                  <path d="M18 8C15.2 13 13 17.6 11.6 21.8M18 8C20.8 13 23 17.6 24.4 22.3" stroke="#1b664a" stroke-width="2.7" stroke-linecap="round"></path>
+                  <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
+                  <circle cx="11.5" cy="24.5" r="6.8" fill="#ae2335"></circle>
+                  <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+                </svg>
+              </span>
+              <button
+                type="button"
+                class="btn-icon"
+                hx-get="/modal/settings?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML"
+                aria-label="Configurar nomes e divisão do casal"
+                title="Configurar casal e divisão">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {# Barra de composicao da renda #}
+          <div>
+            <div class="ratio-track" role="img" aria-label="Participação na renda: {{ settings.partner1_name }} {{ p1_income_pct|pct }}, {{ settings.partner2_name }} {{ p2_income_pct|pct }}">
+              {% if total_income > 0 %}
+                <div class="ratio-seg-green" style="width:{{ '%.2f'|format(p1_income_pct) }}%;"></div>
+                <div class="ratio-seg-rose" style="width:{{ '%.2f'|format(p2_income_pct) }}%;"></div>
+                {% if couple_income_pct > 0 %}
+                <div class="ratio-seg-muted" style="width:{{ '%.2f'|format(couple_income_pct) }}%;"></div>
+                {% endif %}
+              {% endif %}
+            </div>
+            <div class="ratio-legend tabular">
+              <span>
+                <span class="col-dot col-dot-green" style="display:inline-block;margin-right:4px;" aria-hidden="true"></span>
+                {{ settings.partner1_name }}: {{ p1_income_pct|pct }}
+              </span>
+              <span>
+                <span class="col-dot col-dot-rose" style="display:inline-block;margin-right:4px;" aria-hidden="true"></span>
+                {{ settings.partner2_name }}: {{ p2_income_pct|pct }}
+              </span>
+            </div>
+          </div>
+
+          {# Gastos vs Objetivos #}
+          <div class="hub-balance-strip">
+            <div>
+              <span class="hub-metric-label">Gastos planejados</span>
+              <span class="hub-metric-value text-red tabular">{{ total_expenses|brl }}</span>
+              <span class="hub-metric-pct tabular">
+                {% if total_income > 0 %}{{ expenses_pct_income|pct }} da renda{% else %}0% da renda{% endif %}
+              </span>
+            </div>
+            <div>
+              <span class="hub-metric-label">Para objetivos</span>
+              <span class="hub-metric-value text-rose tabular">{{ goals_monthly_total|brl }}</span>
+              <span class="hub-metric-pct tabular">
+                {% if total_income > 0 %}{{ goals_pct_income|pct }} da renda{% else %}{{ goals_count }} meta(s){% endif %}
+              </span>
+            </div>
+          </div>
+
+          {# Destaque livre apos objetivos #}
+          <div class="balance-callout {% if not has_any_entry and not has_any_goal %}is-empty{% elif free_after_goals < 0 %}is-deficit{% endif %}">
+            <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+              {% if not has_any_entry and not has_any_goal %}
+                <span>Livre após objetivos</span>
+              {% elif free_after_goals >= 0 %}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                <span>{% if goals_monthly_total > 0 %}Livre após objetivos{% else %}Sobra no mês{% endif %}</span>
+              {% else %}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+                  <line x1="12" y1="9" x2="12" y2="13"></line>
+                  <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+                <span>Falta no mês</span>
+              {% endif %}
+            </span>
+            <span class="tabular" style="font-size:0.98rem;font-weight:700;">
+              {{ free_after_goals|abs|brl if free_after_goals < 0 else free_after_goals|brl }}
+              {% if total_income > 0 %}
+                <small style="font-weight:600;opacity:0.9;">({{ free_after_goals_pct|pct }})</small>
+              {% endif %}
+            </span>
+          </div>
+
+          {# Divisao justa dos gastos conjuntos #}
+          <div class="split-section">
+            <div class="split-header">
+              <h4 class="split-title">Divisão do que é do casal</h4>
+              <div class="segmented" role="group" aria-label="Regra de divisão">
+                <form hx-post="/settings/split" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                  <input type="hidden" name="split_mode" value="proportional">
+                  <input type="hidden" name="month" value="{{ month }}">
+                  <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                  <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                  <button type="submit" class="seg-btn {% if split_mode == 'proportional' %}is-active{% endif %}">Proporc.</button>
+                </form>
+                <form hx-post="/settings/split" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                  <input type="hidden" name="split_mode" value="equal">
+                  <input type="hidden" name="month" value="{{ month }}">
+                  <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                  <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                  <button type="submit" class="seg-btn {% if split_mode == 'equal' %}is-active{% endif %}">50/50</button>
+                </form>
+                <button
+                  type="button"
+                  class="seg-btn {% if split_mode == 'custom' %}is-active{% endif %}"
+                  hx-get="/modal/settings?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                  hx-target="#dialog-content"
+                  hx-swap="innerHTML">
+                  Manual
+                </button>
+              </div>
+            </div>
+
+            <div class="split-rows">
+              <div class="split-row">
+                <div style="min-width:0;">
+                  <span class="split-row-name">{{ settings.partner1_name }} ({{ split_p1_pct|pct }})</span>
+                  <span class="split-row-detail tabular">
+                    Casal {{ p1_shared_share|brl }}{% if p1_personal_expenses > 0 %} + Indiv. {{ p1_personal_expenses|brl }}{% endif %}
+                  </span>
+                </div>
+                <div class="split-row-amt tabular">
+                  <span>{{ p1_total_out|brl }}</span>
+                  {% if p1_income_total > 0 %}
+                  <span class="split-row-detail {% if p1_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                    {% if p1_leftover >= 0 %}sobra {{ p1_leftover|brl }}{% else %}falta {{ p1_leftover|abs|brl }}{% endif %}
+                  </span>
+                  {% endif %}
+                </div>
+              </div>
+
+              <div class="split-row">
+                <div style="min-width:0;">
+                  <span class="split-row-name">{{ settings.partner2_name }} ({{ split_p2_pct|pct }})</span>
+                  <span class="split-row-detail tabular">
+                    Casal {{ p2_shared_share|brl }}{% if p2_personal_expenses > 0 %} + Indiv. {{ p2_personal_expenses|brl }}{% endif %}
+                  </span>
+                </div>
+                <div class="split-row-amt tabular">
+                  <span>{{ p2_total_out|brl }}</span>
+                  {% if p2_income_total > 0 %}
+                  <span class="split-row-detail {% if p2_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+                    {% if p2_leftover >= 0 %}sobra {{ p2_leftover|brl }}{% else %}falta {{ p2_leftover|abs|brl }}{% endif %}
+                  </span>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+
+            {% if not has_any_entry %}
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;padding-top:0.25rem;">
+              <button
+                type="button"
+                class="btn btn-green-soft btn-sm"
+                style="flex:1;"
+                hx-get="/modal/entry/new?month={{ month }}&kind=income&owner=p1&day={{ selected_day }}&filter={{ filter_mode }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                + Primeira renda
+              </button>
+              <button
+                type="button"
+                class="btn btn-red-soft btn-sm"
+                style="flex:1;"
+                hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                + Primeiro gasto
+              </button>
+            </div>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+
+      {# CURVAS SVG DIREITA #}
+      <div class="flow-svg-slot" id="flow-slot-right" aria-hidden="true">
+        <svg class="flow-svg" id="flow-svg-right"></svg>
+      </div>
+
+      {# COLUNA 3: DESTINOS (GASTOS VERMELHOS + OBJETIVOS ROSA + LIVRE VERDE) #}
+      <div class="canvas-col canvas-col-expense">
+        <div class="canvas-col-label">
+          <h3 class="canvas-col-title">
+            <span class="col-dot col-dot-red" aria-hidden="true"></span>
+            Para onde vai o dinheiro
+          </h3>
+          <span class="tabular" style="font-size:0.8125rem;font-weight:700;color:var(--red-dark);">{{ (total_expenses + goals_monthly_total)|brl }}</span>
+        </div>
+
+        {% if expense_categories %}
+          {% for cat in expense_categories %}
+          <details
+            class="cat-node"
+            data-flow-right
+            data-flow-color="#ce4254"
+            data-flow-width="{{ cat.flow_width }}"
+            data-flow-empty="0">
+            <summary class="cat-summary">
+              <div class="cat-summary-top">
+                <div class="cat-name-wrap">
+                  <svg class="cat-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                  <span class="cat-name">{{ cat.name }}</span>
+                </div>
+                <span class="cat-total tabular">{{ cat.total|brl }}</span>
+              </div>
+              <div class="cat-bar-track" aria-hidden="true">
+                <div class="cat-bar-fill" style="width:{{ '%.1f'|format(cat.pct_income if total_income > 0 else cat.pct_expenses)|replace(',', '.') }}%;max-width:100%;"></div>
+              </div>
+              <div class="cat-meta-row tabular">
+                <span>
+                  {% if total_income > 0 %}
+                    <strong>{{ cat.pct_income|pct }}</strong> da renda · {{ cat.pct_expenses|pct }} dos gastos
+                  {% else %}
+                    <strong>{{ cat.pct_expenses|pct }}</strong> dos gastos
+                  {% endif %}
+                </span>
+                <span class="owner-chip {% if cat.owners_badge == 'Casal' %}is-couple{% elif cat.owners_badge == settings.partner1_name %}is-p1{% endif %}">
+                  {{ cat.owners_badge }} · {{ cat.done_count }}/{{ cat.entry_count }} pago
+                </span>
+              </div>
+            </summary>
+
+            <div class="cat-body">
+              <ul class="node-list">
+                {% for item in cat.entries %}
+                <li class="node-row {% if item.is_done %}is-done{% endif %}">
+                  <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                    <input type="hidden" name="month" value="{{ month }}">
+                    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                    <button
+                      type="submit"
+                      class="check-btn {% if item.is_done %}is-checked-expense{% endif %}"
+                      aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como pago"
+                      title="{% if item.is_done %}Pago (clique para desmarcar){% else %}Marcar como pago{% endif %}">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                      </svg>
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    class="node-row-main"
+                    hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                    hx-target="#dialog-content"
+                    hx-swap="innerHTML">
+                    <span class="node-row-title">{{ item.title }}</span>
+                    <span class="node-row-meta tabular">Dia {{ "%02d"|format(item.display_day) }} · {{ item.owner_label }}{% if item.is_recurring %} · Mensal{% else %} · Avulso{% endif %}</span>
+                  </button>
+                  <div class="node-row-amount tabular">
+                    <span class="node-row-val text-red">{{ item.amount|brl }}</span>
+                    <span class="node-row-pct">{% if total_income > 0 %}{{ item.pct_income|pct }}{% else %}{{ item.pct_expenses|pct }}{% endif %}</span>
+                  </div>
+                </li>
+                {% endfor %}
+              </ul>
+              <div class="node-foot">
+                <button
+                  type="button"
+                  class="inline-add-btn is-expense"
+                  hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&category={{ cat.name|urlencode }}&day={{ selected_day }}&filter={{ filter_mode }}"
+                  hx-target="#dialog-content"
+                  hx-swap="innerHTML">
+                  + Adicionar em {{ cat.name }}
+                </button>
+              </div>
+            </div>
+          </details>
+          {% endfor %}
+        {% else %}
+        <article
+          class="node-card node-card-expense"
+          data-flow-right
+          data-flow-color="#ce4254"
+          data-flow-width="2.5"
+          data-flow-empty="1">
+          <div class="empty-zone">
+            <strong>Nenhum gasto planejado neste mês</strong>
+            <span>Cadastre moradia, mercado, contas fixas ou lazer para ver o percentual de cada área.</span>
+          </div>
+          <div class="node-foot">
+            <button
+              type="button"
+              class="inline-add-btn is-expense"
+              hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              + Adicionar primeiro gasto
+            </button>
+          </div>
+        </article>
+        {% endif %}
+
+        {% if expense_categories %}
+        <button
+          type="button"
+          class="inline-add-btn is-expense"
+          hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          + Adicionar novo gasto
+        </button>
+        {% endif %}
+
+        {# No destino: Objetivos do mes (rosa cereja!) #}
+        <a
+          href="#objetivos"
+          class="goals-flow-node"
+          data-flow-right
+          data-flow-color="#b5305e"
+          data-flow-width="{{ goals_flow_width }}"
+          data-flow-empty="{{ '0' if goals_monthly_total > 0 else '1' }}">
+          <div class="goals-flow-top">
+            <span class="goals-flow-title">
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <path d="M18 8C15.2 13 13 17.6 11.6 21.8M18 8C20.8 13 23 17.6 24.4 22.3" stroke="#1b664a" stroke-width="2.9" stroke-linecap="round"></path>
+                <circle cx="11.5" cy="24.5" r="6.8" fill="#ae2335"></circle>
+                <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+              </svg>
+              Objetivos do mês
+            </span>
+            <span class="tabular" style="font-size:0.94rem;font-weight:700;color:var(--rose-dark);">{{ goals_monthly_total|brl }}</span>
+          </div>
+          <div class="goals-flow-meta tabular">
+            {% if has_any_goal %}
+              <span>{{ goals_count }} {% if goals_count == 1 %}meta ativa{% else %}metas ativas{% endif %} · {{ goals_done_count }}/{{ goals_count }} guardado</span>
+              <span>{% if total_income > 0 %}<strong>{{ goals_pct_income|pct }}</strong> da renda{% else %}Ver metas{% endif %}</span>
+            {% else %}
+              <span>Crie metas para planejar quanto separar por mês</span>
+              <span>Abrir seção</span>
+            {% endif %}
+          </div>
+        </a>
+
+        {# No destino: Livre apos objetivos #}
+        <article
+          class="sobra-node {% if not has_any_entry and not has_any_goal %}is-empty{% elif free_after_goals < 0 %}is-deficit{% endif %}"
+          data-flow-right
+          data-flow-color="{{ '#2b8a65' if free_after_goals >= 0 else '#ce4254' }}"
+          data-flow-width="{{ free_flow_width }}"
+          data-flow-empty="{{ '0' if (has_any_entry or has_any_goal) else '1' }}">
+          <div>
+            <span style="display:block;font-size:0.875rem;font-weight:700;color:{% if not has_any_entry and not has_any_goal %}var(--ink-muted){% elif free_after_goals >= 0 %}var(--green-dark){% else %}var(--red-dark){% endif %};">
+              {% if not has_any_entry and not has_any_goal %}Livre após objetivos{% elif free_after_goals >= 0 %}Livre após objetivos{% else %}Acima da renda{% endif %}
+            </span>
+            <span style="display:block;font-size:0.76rem;color:var(--ink-muted);">
+              {% if not has_any_entry and not has_any_goal %}
+                Calculado automaticamente
+              {% elif total_income > 0 %}
+                {{ free_after_goals_pct|pct }} da renda sem destino fixo
+              {% else %}
+                Sem entradas cadastradas ainda
+              {% endif %}
+            </span>
+          </div>
+          <span class="tabular" style="font-size:1rem;font-weight:700;color:{% if not has_any_entry and not has_any_goal %}var(--ink-muted){% elif free_after_goals >= 0 %}var(--green-dark){% else %}var(--red-dark){% endif %};">
+            {{ free_after_goals|abs|brl if free_after_goals < 0 else free_after_goals|brl }}
+          </span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  {# ===================================================
+     SECAO 2: OBJETIVOS E METAS DO CASAL
+     =================================================== #}
+  <section id="objetivos" class="section-block goals-divider" aria-labelledby="goals-heading">
+    <div class="section-head">
+      <div style="display:flex;align-items:center;gap:0.7rem;">
+        <svg class="cherry-sway" width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M18 8C15.2 13.2 13 17.8 11.6 22" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+          <path d="M18 8C20.8 13.2 23 17.8 24.4 22.5" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+          <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
+          <circle cx="11.5" cy="24.4" r="6.8" fill="#ae2335"></circle>
+          <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+          <path d="M9.1 22.1A3.3 3.3 0 0 1 11 20.1" stroke="#fcebed" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M22.1 22.9A3.3 3.3 0 0 1 24 20.9" stroke="#fbeaf0" stroke-width="1.6" stroke-linecap="round"></path>
+        </svg>
+        <div>
+          <h2 id="goals-heading" class="section-title">Objetivos do casal</h2>
+          <p class="section-subtitle">Defina a meta de cada sonho e ajuste direto aqui quanto vai para ela em {{ month_label }}.</p>
+        </div>
+      </div>
+
+      <div class="filter-strip">
+        {% if has_any_goal %}
+        <span class="insight-item tabular">
+          <span class="col-dot col-dot-green" aria-hidden="true"></span>
+          <span>Acumulado: <strong>{{ goals_saved_overall|brl }}</strong> / {{ goals_target_overall|brl }} ({{ goals_overall_pct|pct }})</span>
+        </span>
+        {% endif %}
+        <button
+          type="button"
+          class="btn btn-rose"
+          hx-get="/modal/goal/new?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          + Novo objetivo
+        </button>
+      </div>
+    </div>
+
+    {% if has_any_goal %}
+    {# Barra de distribuicao da sobra do mes entre os objetivos #}
+    <div class="goals-alloc-card">
+      <div class="goals-alloc-head">
+        <h3 class="goals-alloc-title">Distribuição da sobra de {{ month_label }}</h3>
+        <span class="goals-alloc-summary tabular">
+          Destinado: <strong class="text-rose">{{ goals_monthly_total|brl }}</strong>
+          {% if balance > 0 %}
+            de <strong>{{ balance|brl }}</strong> livres ({{ goals_surplus_pct|pct }})
+          {% elif has_any_entry %}
+            (sem sobra disponível após gastos)
+          {% endif %}
+        </span>
+      </div>
+      <div class="ratio-track" role="img" aria-label="Quanto da sobra do mês vai para objetivos">
+        {% if balance > 0 %}
+          {% set alloc_w = 100 if goals_monthly_total >= balance else (goals_monthly_total / balance * 100) %}
+          {% set free_w = 0 if goals_monthly_total >= balance else (100 - alloc_w) %}
+          <div class="{% if goals_monthly_total > balance %}ratio-seg-red{% else %}ratio-seg-rose{% endif %}" style="width:{{ '%.2f'|format(alloc_w) }}%;"></div>
+          {% if free_w > 0 %}
+          <div class="ratio-seg-green" style="width:{{ '%.2f'|format(free_w) }}%;"></div>
+          {% endif %}
+        {% elif goals_monthly_total > 0 %}
+          <div class="ratio-seg-red" style="width:100%;"></div>
+        {% endif %}
+      </div>
+      <div class="ratio-legend tabular">
+        <span>
+          <span class="col-dot {% if free_after_goals < 0 %}col-dot-red{% else %}col-dot-rose{% endif %}" style="display:inline-block;margin-right:4px;" aria-hidden="true"></span>
+          Guardado neste mês: {{ goals_contributed_total|brl }} de {{ goals_monthly_total|brl }}
+        </span>
+        <span class="{% if free_after_goals < 0 %}text-red{% else %}text-green{% endif %}">
+          {% if free_after_goals >= 0 %}
+            Ainda sem destino: {{ free_after_goals|brl }}
+          {% else %}
+            Excede a renda em {{ free_after_goals|abs|brl }}
+          {% endif %}
+        </span>
+      </div>
+    </div>
+
+    <div class="goals-grid">
+      {% for g in goals %}
+      <article class="goal-card {% if g.is_reached %}is-reached{% endif %}">
+        <div class="goal-card-top">
+          <div style="min-width:0;">
+            <h3 class="goal-title">{{ g.title }}</h3>
+            <div class="goal-meta-line">
+              <span class="owner-chip {% if g.owner == 'couple' %}is-couple{% elif g.owner == 'p1' %}is-p1{% endif %}">{{ g.owner_label }}</span>
+              {% if g.due_label %}<span>Prazo: {{ g.due_label }}</span>{% endif %}
+              {% if g.has_month_override %}<span>Ajustado em {{ month_label_short }}</span>{% endif %}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-icon"
+            hx-get="/modal/goal/{{ g.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+            hx-target="#dialog-content"
+            hx-swap="innerHTML"
+            aria-label="Editar objetivo {{ g.title }}"
+            title="Editar meta">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div>
+          <div class="goal-amounts tabular">
+            <span class="goal-saved-val">{{ g.current_saved|brl }}</span>
+            <span class="goal-target-val">de {{ g.target_amount|brl }} (<strong>{{ g.saved_pct_real|pct }}</strong>)</span>
+          </div>
+          <div class="goal-track" style="margin-top:0.4rem;" role="img" aria-label="{{ g.title }}: {{ g.saved_pct_real|pct }} concluído">
+            <div class="goal-track-saved" style="width:{{ '%.2f'|format(g.saved_pct_bar) }}%;"></div>
+            {% if g.extra_pct_bar > 0 %}
+            <div class="goal-track-planned" style="width:{{ '%.2f'|format(g.extra_pct_bar) }}%;" title="Previsto para {{ month_label }}: {{ g.monthly_this_month|brl }}"></div>
+            {% endif %}
+          </div>
+          <div class="goal-progress-legend tabular" style="margin-top:0.35rem;">
+            <span>{% if g.remaining > 0 %}Faltam {{ g.remaining|brl }}{% else %}Objetivo concluído{% endif %}</span>
+            <span class="{% if g.is_reached %}text-green{% else %}text-rose{% endif %}" style="font-weight:600;">{{ g.eta_label }}</span>
+          </div>
+        </div>
+
+        <form
+          class="goal-monthly-form"
+          hx-post="/goals/{{ g.id }}/month-amount"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          <input type="hidden" name="month" value="{{ month }}">
+          <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+          <input type="hidden" name="selected_day" value="{{ selected_day }}">
+          <div class="goal-monthly-field">
+            <label for="goal-amt-{{ g.id }}">Vai em {{ month_label_short }} (R$)</label>
+            <input
+              id="goal-amt-{{ g.id }}"
+              name="amount"
+              type="text"
+              inputmode="decimal"
+              value="{{ g.monthly_input }}"
+              class="goal-monthly-input tabular"
+              aria-label="Valor mensal para {{ g.title }} em {{ month_label }}">
+          </div>
+          <button type="submit" class="btn btn-outline btn-sm">Salvar aporte</button>
+        </form>
+
+        <div class="goal-actions-row">
+          <form hx-post="/goals/{{ g.id }}/toggle-contributed" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+            <input type="hidden" name="month" value="{{ month }}">
+            <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+            <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <button
+              type="submit"
+              class="goal-contrib-btn {% if g.is_contributed %}is-done{% endif %}"
+              aria-pressed="{{ 'true' if g.is_contributed else 'false' }}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <span>{% if g.is_contributed %}Guardado neste mês{% else %}Marcar guardado{% endif %}</span>
+            </button>
+          </form>
+          {% if total_income > 0 %}
+          <span class="text-muted tabular" style="font-size:0.78rem;font-weight:600;">{{ g.pct_income|pct }} da renda</span>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="goals-empty-card">
+      <div class="goals-empty-lead">
+        <svg class="cherry-sway" width="52" height="52" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+          <path d="M18 8C15.2 13.2 13 17.8 11.6 22" stroke="#1b664a" stroke-width="2.3" stroke-linecap="round"></path>
+          <path d="M18 8C20.8 13.2 23 17.8 24.4 22.5" stroke="#1b664a" stroke-width="2.3" stroke-linecap="round"></path>
+          <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
+          <circle cx="11.5" cy="24.4" r="6.8" fill="#ae2335"></circle>
+          <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+          <path d="M9.1 22.1A3.3 3.3 0 0 1 11 20.1" stroke="#fcebed" stroke-width="1.6" stroke-linecap="round"></path>
+          <path d="M22.1 22.9A3.3 3.3 0 0 1 24 20.9" stroke="#fbeaf0" stroke-width="1.6" stroke-linecap="round"></path>
+        </svg>
+        <div>
+          <h3 class="goals-empty-title">Nenhum objetivo cadastrado ainda</h3>
+          <p class="goals-empty-text">Coloquem uma viagem, reserva de emergência ou projeto de vocês aqui para acompanhar a meta e decidir quanto separar em cada mês.</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn btn-rose"
+        hx-get="/modal/goal/new?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        + Criar primeiro objetivo
+      </button>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ===================================================
+     SECAO 3: CALENDARIO MENSAL
+     =================================================== #}
+  <section id="calendario" class="section-block calendar-divider" aria-labelledby="calendar-heading">
+    <div class="section-head">
+      <div>
+        <h2 id="calendar-heading" class="section-title">Calendário de {{ month_label }}</h2>
+        <p class="section-subtitle">Clique em qualquer dia para conferir entradas, vencimentos e marcar o que já foi pago ou recebido.</p>
+      </div>
+
+      <div class="filter-strip" role="group" aria-label="Filtrar lançamentos no calendário">
+        {% set filters = [
+          ('all', 'Todos'),
+          ('income', 'Entradas'),
+          ('expense', 'Gastos'),
+          ('couple', 'Casal'),
+          ('p1', settings.partner1_name),
+          ('p2', settings.partner2_name)
+        ] %}
+        {% for fkey, flabel in filters %}
+        <button
+          type="button"
+          class="filter-btn {% if filter_mode == fkey %}is-active{% endif %}"
+          aria-pressed="{{ 'true' if filter_mode == fkey else 'false' }}"
+          hx-get="/workspace?month={{ month }}&filter={{ fkey }}&day={{ selected_day }}"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          {{ flabel }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if has_any_entry %}
+    <div class="insight-strip tabular">
+      {% if insights.biggest_income_day %}
+      <span class="insight-item">
+        <span class="col-dot col-dot-green" aria-hidden="true"></span>
+        <span>Maior entrada: <strong>dia {{ "%02d"|format(insights.biggest_income_day[0]) }}</strong> ({{ insights.biggest_income_day[1]|brl }})</span>
+      </span>
+      {% endif %}
+      {% if insights.heaviest_expense_day %}
+      <span class="insight-item">
+        <span class="col-dot col-dot-red" aria-hidden="true"></span>
+        <span>Dia mais pesado de gastos: <strong>dia {{ "%02d"|format(insights.heaviest_expense_day[0]) }}</strong> ({{ insights.heaviest_expense_day[1]|brl }})</span>
+      </span>
+      {% endif %}
+      {% if filter_mode != 'all' and insights.filtered_count == 0 %}
+      <span class="insight-item" style="border-color:var(--rose-border);background:var(--rose-tint);color:var(--rose-dark);">
+        <span>Nenhum lançamento neste filtro.</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-ghost"
+          style="color:var(--rose-dark);padding:0 0.35rem;min-height:24px;"
+          hx-get="/workspace?month={{ month }}&filter=all&day={{ selected_day }}"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Limpar filtro
+        </button>
+      </span>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="calendar-layout">
+      <div class="calendar-frame">
+        <div class="cal-weekdays" aria-hidden="true">
+          {% for wd in weekdays_short %}
+          <div class="cal-weekday">{{ wd }}</div>
+          {% endfor %}
+        </div>
+        <div class="cal-grid" role="grid" aria-label="Calendário financeiro de {{ month_label }}">
+          {% for week in weeks %}
+            {% for cell in week %}
+              {% if cell.in_month %}
+              <button
+                type="button"
+                class="cal-cell {% if cell.is_today %}is-today{% endif %} {% if cell.day == selected_day %}is-selected{% endif %}"
+                data-cal-day="{{ cell.day }}"
+                aria-label="Dia {{ cell.day }}{% if cell.is_today %} (hoje){% endif %}{% if cell.income_sum > 0 %}, entradas {{ cell.income_sum|brl }}{% endif %}{% if cell.expense_sum > 0 %}, gastos {{ cell.expense_sum|brl }}{% endif %}"
+                aria-pressed="{{ 'true' if cell.day == selected_day else 'false' }}"
+                hx-get="/calendar-day?month={{ month }}&day={{ cell.day }}&filter={{ filter_mode }}"
+                hx-target="#day-panel"
+                hx-swap="outerHTML"
+                onclick="document.querySelectorAll('[data-cal-day]').forEach(function(b){b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});this.classList.add('is-selected');this.setAttribute('aria-pressed','true');">
+                <div class="cal-day-top">
+                  <span class="cal-day-num tabular">{{ cell.day }}</span>
+                  {% if cell.all_done %}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1b664a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" title="Tudo quitado neste dia" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  {% endif %}
+                </div>
+
+                {% if cell.income_sum > 0 or cell.expense_sum > 0 %}
+                <div class="cal-chips tabular">
+                  {% if cell.income_sum > 0 %}
+                  <span class="cal-chip cal-chip-income" title="{{ cell.income_count }} entrada(s): {{ cell.income_sum|brl }}">+{{ cell.income_sum|brl_compact }}</span>
+                  {% endif %}
+                  {% if cell.expense_sum > 0 %}
+                  <span class="cal-chip cal-chip-expense" title="{{ cell.expense_count }} gasto(s): {{ cell.expense_sum|brl }}">-{{ cell.expense_sum|brl_compact }}</span>
+                  {% endif %}
+                </div>
+                <div class="cal-dots-mobile" aria-hidden="true">
+                  {% if cell.income_sum > 0 %}<span class="cal-dot cal-dot-income"></span>{% endif %}
+                  {% if cell.expense_sum > 0 %}<span class="cal-dot cal-dot-expense"></span>{% endif %}
+                </div>
+                {% endif %}
+              </button>
+              {% else %}
+              <div class="cal-cell is-outside" aria-hidden="true">
+                <div class="cal-day-top">
+                  <span class="cal-day-num tabular">{{ cell.day }}</span>
+                </div>
+              </div>
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="side-stack">
+        {% include "partials/day_panel.html" %}
+
+        {# Proximos pendentes reais do mes #}
+        <aside class="day-panel" aria-labelledby="upcoming-heading">
+          <div class="day-panel-head">
+            <div>
+              <h3 id="upcoming-heading" class="day-panel-title">Próximos pendentes</h3>
+              <p class="day-panel-totals">Entradas a cair e contas ainda não pagas em {{ month_label_short }}</p>
+            </div>
+          </div>
+          {% if upcoming_pending %}
+          <ul class="node-list">
+            {% for item in upcoming_pending %}
+            <li class="node-row">
+              <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+                <input type="hidden" name="month" value="{{ month }}">
+                <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+                <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <button
+                  type="submit"
+                  class="check-btn"
+                  aria-label="Marcar {{ item.title }} como {% if item.kind == 'income' %}recebido{% else %}pago{% endif %}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
+              </form>
+              <button
+                type="button"
+                class="node-row-main"
+                hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-target="#dialog-content"
+                hx-swap="innerHTML">
+                <span class="node-row-title">{{ item.title }}</span>
+                <span class="node-row-meta tabular">Dia {{ "%02d"|format(item.display_day) }} · {{ item.owner_label }}</span>
+              </button>
+              <span class="node-row-val tabular {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
+                {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
+              </span>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="empty-zone">
+            {% if has_any_entry %}
+              <strong>Tudo certo neste mês</strong>
+              <span>Todos os lançamentos de {{ month_label }} já foram marcados como recebidos ou pagos.</span>
+            {% else %}
+              <strong>Nada agendado ainda</strong>
+              <span>Quando vocês adicionarem rendas e contas, os próximos vencimentos aparecem aqui.</span>
+            {% endif %}
+          </div>
+          {% endif %}
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <div class="page-shell footer-inner">
+    <span>Dados salvos localmente neste computador em <code>financas.db</code>.</span>
+    <a href="/export.csv?month={{ month }}" class="btn btn-outline btn-sm" download>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span>Exportar CSV ({{ month_label_short }})</span>
+    </a>
+  </div>
+</footer>
+
+{# Barra inferior de navegacao apenas no celular #}
+<nav class="mobile-bar" aria-label="Atalhos rápidos">
+  <a href="#canvas" class="mobile-bar-link">Canvas</a>
+  <a href="#objetivos" class="mobile-bar-link">Metas</a>
+  <a href="#calendario" class="mobile-bar-link">Agenda</a>
+  <button
+    type="button"
+    class="btn btn-rose"
+    style="width:100%;padding-inline:0.45rem;font-size:0.8rem;"
+    hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML">
+    + Lançar
+  </button>
+</nav>
