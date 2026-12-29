@@ -68,6 +68,18 @@ def service_worker() -> Response:
     )
 
 
+@router.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest() -> Response:
+    manifest_path = config.STATIC_DIR / "manifest.webmanifest"
+    if not manifest_path.exists() or not manifest_path.is_file():
+        return Response(status_code=404)
+    return FileResponse(
+        path=manifest_path,
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 @router.get("/health")
 def health() -> JSONResponse:
     qc = quick_check_db()

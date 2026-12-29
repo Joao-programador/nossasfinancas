@@ -133,4 +133,13 @@ Carregado localmente em `static/vendor/` (`gsap.min.js` + `ScrollTrigger.min.js`
 - **R-24 / R-26 (Navegação e controles):** toda âncora e botão executa uma ação real.
 - **R-32 (Teclado):** skip link, `:focus-visible` `2.5px solid var(--rose)`, ordem lógica de `Tab` e `<dialog>` com `Escape`.
 - **R-33 (Fonte direta):** todo estilo escrito diretamente em `static/app.css`, zero scripts de patch.
-- **R-35 (Verificação):** backend, rotas, matemática, migrações e contraste verificados por `tests/test_app.py` (executando contra `core.config.DB_PATH` temporário).
+- **R-35 (Verificação):** backend, rotas, matemática, migrações e contraste verificados por `tests/` (`50` testes executados contra `core.config.DB_PATH` temporário, incluindo `test_perf_concurrency.py`).
+
+## 12. Extensões Nosso Caderninho (`static/vida.css`)
+- **Shell de 6 folhas:** barra superior enxuta com abas em estilo divisória de caderno (`Hoje`, `Finanças`, `Compras`, `Casa`, `Planos`, `Agenda`) e barra inferior fixa no mobile (`< 640px`, alvos `>= 44px`).
+- **Papel personalizável (`data-paper`):** `dots` (pontilhado creme-rosa padrão), `lined` (pautado horizontal sutil) e `plain` (papel liso).
+- **4 paletas de destaque WCAG AA (`data-accent`):** `cherry` (padrão), `matcha`, `peony` e `warm`, todas validadas automaticamente em `>= 4.5:1` por `tests/test_perf_concurrency.py`.
+- **Tema escuro Luminária (`html[data-theme="lamp"]`):** superfícies quentes noturnas sem preto puro e sem blur/glassmorphism, com `--red: #eb7180` (`4.96:1` sobre `--red-tint`), ícones de sol/lua sincronizados e cobertura das 4 paletas de destaque.
+- **Densidade compacta (`body.density-compact`) e `@media print`:** alternância rápida no cabeçalho e impressão limpa sem barras de navegação.
+- **Ícones PWA locais (`static/icons/`):** `icon-192.png`, `icon-512.png` e `icon-maskable-512.png` gerados localmente com Pillow (duas cerejas minimalistas sobre creme-rosa `#f9f2f0`).
+- **Ilustrações SVG determinísticas:** **Pomar dos sonhos** em `#objetivos` (5 estágios do broto matcha ao galho carregado), projeção de fluxo `30/90/180/365d`, Sankey SVG e heatmap de 365 dias, todos 100% inline e offline.

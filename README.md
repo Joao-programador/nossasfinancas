@@ -1,44 +1,37 @@
-# Nossas Finanças
+# Nosso Caderninho (Nossas Finanças)
 
-Aplicativo web local e **100% offline** em **página única** para um casal organizar finanças juntos em um visual de **caderninho de cerejas**: quanto cada um ganha, para onde o dinheiro vai (com metas `%`, macrocategorias e cartões), quem pagou o quê (Pix de acerto), quanto sobra no bolso de cada um passo a passo, objetivos com prazo, caderno livre de cortes, evolução mês a mês e calendário mensal.
+Aplicativo web local e **100% offline** para um casal organizar a vida juntos em **6 folhas de caderno** (`Hoje`, `Finanças`, `Compras`, `Casa`, `Planos`, `Agenda`), preservando a identidade visual **Caderninho de Cerejas** (papel creme-rosa pontilhado, paleta matcha/peônia/cereja, tipografia `Kalam` + `DM Sans` vendorizada em `static/vendor/`).
 
-Construído **100% em Python** (FastAPI + Jinja2 + HTMX + Alpine.js + GSAP + SQLite), **tudo vendorizado localmente em `static/vendor/`** (zero CDN obrigatório, zero Node.js, zero build step JavaScript).
+Construído **100% em Python** (FastAPI + Jinja2 + HTMX + Alpine.js + GSAP + SQLite), **zero CDN externa, zero Node.js, zero build step JavaScript**.
 
-## O que o app faz
+## As 6 folhas do caderno
 
-1. **Canvas de fluxo do mês (`#canvas`)**
-   - Fontes de renda por pessoa (e conjuntas), **Resumo do casal** no centro, **Resumo de cartões** (quando houver), **destinos de gasto** (com filtro por macrocategoria), **Objetivos do mês** e **Livre após objetivos**.
-   - Curvas **SVG Bézier** proporcionais ao valor em `R$`.
-   - Divisão **Proporcional**, **50/50** ou **Manual**, aplicável **apenas ao mês** (`month_settings`) ou como **padrão global**.
-   - Suporte a **valor variável por mês** (`entry_months.actual_amount`), **cartão de crédito** e **parcelamento (`i/N`)** com encerramento automático.
-   - Modal **`Metas %`** com soma ao vivo, agrupamento visual por macrocategoria e bloqueio `422` acima de `100%` em todas as rotas.
+1. **Hoje (`/hoje`):** resumo do dia para o casal, vencimentos urgentes, tarefas e consertos prioritários, lembretes fixados, datas próximas, lista de mercado em aberto e atalhos rápidos (`q` para captura rápida, `t` para folha Hoje, `1..6` entre folhas).
+2. **Finanças (`/financas`):**
+   - **Mês (`/financas`):** Canvas SVG Bézier de fluxo, divisão mensalizada (`month_settings`), acerto rápido com registro de Pix (`settlements`), valor variável mensal (`actual_amount`), cartões/parcelas (`Nx`), macrocategorias, objetivos com prazo e **Pomar dos sonhos SVG**, caderno livre com **Geladeira de 30 dias** (`kind='wish'`), histórico SVG 6/12 meses, fechamento/selo do mês (`month_closures`), modo **Encontro do Café** (`/financas/encontro`) e calendário mensal.
+   - **Cartões & Fluxo (`/financas/fluxo`):** limite comprometido e disponível, melhor dia de compra, pagamento total/parcial de fatura, antecipação de parcelas, provisão sazonal (IPVA, IPTU, 13º, viagens), tags, modelos rápidos, ações em lote (`/entries/batch`) e projeção de fluxo de caixa em `30/90/180/365` dias.
+   - **Patrimônio (`/financas/patrimonio`):** contas bancárias com reconciliação, transferências neutras entre contas, dívidas/financiamentos com simulação Price/SAC e amortização, investimentos com snapshots e meta de alocação.
+   - **Importar (`/financas/importar`):** parsers locais de **OFX** (SGML/XML), **CSV** (perfis Nubank, Inter, Itaú, Bradesco, Santander, C6 e genérico) e **PDF assistido** (`pypdf`, sempre com revisão humana), deduplicação por hash, detecção de parcelas `i/N`, regras aprendidas e rollback de lote.
+   - **Análises & Memórias (`/financas/analises` e `/financas/retrospectiva`):** detecção de anomalias, score de saúde financeira, inflação pessoal, efeito cafezinho, simulador "E se?" (sem gravar no banco), Sankey SVG, heatmap de 365 dias, comparativo de dois meses e exportação de relatório HTML standalone offline (`/report/month.html`, `/report/year.html`).
+3. **Compras (`/compras`):** lista de mercado por corredor com checkout direto para lançamento financeiro, lista "Precisamos" por grupo (roupas, casa, presentes, etc.), despensa com nível de estoque e tabela de medidas do casal.
+4. **Casa (`/casa`):** tarefas recorrentes com rotação automática, fila de consertos (com conversão para gasto financeiro), planos de manutenção preventiva, cofre de dados da casa (Wi-Fi, contratos, documentos) e prestadores.
+5. **Planos (`/planos`):** ideias de passeios (com agendamento na Agenda), viagens com roteiro dia a dia, checklist de mala e orçamento (`/planos/viagens/{id}`), receitas (enviando ingredientes ao mercado) e estante cultural do casal.
+6. **Agenda (`/agenda`):** calendário unificado, datas importantes com contagem regressiva e conversão para presente em Compras, lembretes compartilhados e ritual de check-in de domingo.
 
-2. **Conta final passo a passo e acerto rápido (`#sobra-individual`)**
-   - Recibos lado a lado (`+ Entra`, `- Contas do casal`, `- Gastos individuais`, `- Objetivos` e `= Sobra livre no bolso`).
-   - Card **Acerto rápido das contas já pagas**, calculando quanto um parceiro transfere ao outro com base em `paid_by`.
+## Personalização completa
 
-3. **Categorias e macrocategorias (`#categorias`)**
-   - Criação, edição, **reordenação (`sort_order`)**, renomeio propagado para lançamentos, exclusão segura com transferência e alerta quando filhas ultrapassam o teto da macro.
-   - `categories.target_pct` é a fonte única de verdade (tabela legada `category_budgets` removida na migração `v1`).
+Em qualquer folha, clique no botão de personalização (`/modal/customize`) para alterar e salvar no banco:
+- **Identidade e rótulos:** título do app, subtítulo, rótulo do casal, nomes das 6 abas, sub-abas de Finanças e seções.
+- **Listas editáveis:** corredores de mercado, cômodos da casa, grupos de compras, especialidades de prestadores e tipos de mídia.
+- **Visual:** estilo de papel (`dots`, `lined`, `plain`), paleta de destaque WCAG AA (`cherry`, `matcha`, `peony`, `warm`), modo escuro **Luminária** (`lamp`) e densidade compacta/confortável.
 
-4. **Objetivos do casal (`#objetivos`)**
-   - Barra dupla (acumulado + previsto no mês), cálculo de **ritmo necessário para o prazo (`due_month`)**, ajuste inline mensal, botão **Voltar ao padrão** e trava contra alteração retroativa em meses já marcados como guardados.
+## Segurança, backups e PWA offline
 
-5. **Caderno de cortes e ideias (`#notas`)**
-   - Checklist independente (`Cortar`, `Revisar`, `Ideia`) com edição inline, confirmação antes de excluir e atalhos **Virar gasto** e **Virar objetivo**.
-   - Bloco pautado livre isolado do checklist (nunca perde texto não salvo ao marcar itens) com indicador de alterações não salvas.
-
-6. **Evolução mês a mês (`#historico`)**
-   - Gráfico de barras SVG inline de **6 ou 12 meses** e comparativo percentual com o mês anterior.
-
-7. **Calendário mensal (`#calendario`)**
-   - Grade acessível (`role="grid"` / `row` / `gridcell`), filtros por tipo, responsável, status (`Pendentes`, `Pagos`, `Cartão`), macrocategoria e busca textual, além do painel lateral do dia e lista de próximos pendentes.
-
-8. **Produtividade, privacidade e backup**
-   - **Busca global (`/`)**, **Modo privacidade (`p`)** persistido em `localStorage`, **Seletor direto de mês/ano**, **Atalhos de teclado (`?`)** e navegação com URL persistida (`HX-Push-Url`).
-   - **Backup completo JSON** com restauração validada e snapshot automático em `backups/` antes de restaurar ou migrar.
-   - **CSV UTF-8 (BOM)** mensal ou completo, protegido contra *formula injection*.
-   - **Manifest PWA local** (`static/manifest.webmanifest`).
+- **Middleware local (`core/security.py`):** validação de Host (loopback por padrão; rede local RFC1918 somente com `FINANCAS_ALLOW_LAN=1`), checagem estrita de `Origin`/porta e CSRF em mutações, CSP `'self'`, `nosniff`, `X-Frame-Options: DENY`.
+- **PIN local opcional (`scrypt` + cookie HMAC-SHA256 `HttpOnly; SameSite=Strict`):** tela de bloqueio offline em `/lock`, troca/remoção exigindo PIN atual e script de recuperação CLI (`python scripts/reset_pin.py`).
+- **Backups e anexos locais:** backup JSON (`/backup.json`), CSV sanitizado contra *formula injection* (`/export.csv`), backup completo com anexos em `.zip` (`/backup.zip`), backup cifrado `.nfbackup` com AES-GCM + PBKDF2 (`POST /backup/export-encrypted`), backup diário automático em `backups/` e `PRAGMA quick_check` em `/health`.
+- **Anexos seguros (`/attachments`):** validação por extensão e *magic bytes* (PDF, PNG, JPG, WEBP até 5 MB), redimensionamento opcional via Pillow, proteção contra path traversal e alertas de garantia próxima do vencimento.
+- **PWA offline (`static/sw.js` + `static/manifest.webmanifest` + `static/icons/*.png`):** Service Worker faz Cache-First apenas de ativos `/static/*`; todas as rotas HTML/API são estritamente Network-Only (zero dados financeiros em cache).
 
 ## Como rodar localmente
 
@@ -51,13 +44,16 @@ pip install -r requirements.txt
 # 2. (Opcional) Salvar o banco fora do OneDrive
 $env:FINANCAS_DB_PATH = "$env:LOCALAPPDATA\NossasFinancas\financas.db"
 
-# 3. Subir o servidor local
+# 3. (Opcional) Permitir acesso na rede local (use junto com PIN)
+$env:FINANCAS_ALLOW_LAN = "1"
+
+# 4. Subir o servidor local
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Abra [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
-O banco SQLite `financas.db` é criado e migrado automaticamente (`PRAGMA user_version = 2`) com backup prévio automático em `backups/`.
+O banco SQLite é criado e migrado automaticamente para **`PRAGMA user_version = 6`** (`54` tabelas) com backup prévio automático em `backups/`.
 
 ## Testes automatizados
 
@@ -65,34 +61,27 @@ O banco SQLite `financas.db` é criado e migrado automaticamente (`PRAGMA user_v
 python -m unittest discover -s tests -v
 ```
 
-Os testes em `tests/test_app.py` rodam sempre sobre um banco temporário (`tempfile.TemporaryDirectory`) sem tocar nos dados reais.
+São **7 arquivos de teste / 50 testes** cobrindo unidade, regressões de auditoria, finanças de casal `v3`, módulos de vida, cartões/fluxo/importadores, patrimônio/anexos/análises, concorrência WAL, fuzzing de parsers, matriz de contraste WCAG AA, migrações `v0/v2 -> v6`, benchmark com 5.000 lançamentos e verificação de zero travessões (`U+2014`/`U+2013`). Todos rodam em bancos temporários (`tempfile.TemporaryDirectory`) sem tocar nos dados reais.
 
 ## Estrutura do projeto
 
 ```text
 Nossas Finanças/
-├── core/                  # config.py (FINANCAS_DB_PATH, ASSET_VERSION) e security.py (CSRF, CSP, CSV)
-├── repositories/          # connection.py, migrations.py (v1..v2), entries, goals, categories, notes, settings, backup
-├── services/              # formatting.py (Decimal BRL parser) e finance.py (cálculos, acerto, histórico)
-├── routers/               # pages, entries, settings, goals, budgets, notes, categories + web.py
-├── templates/
-│   ├── base.html          # Shell offline com /static/vendor/ e cache-busting ?v=
-│   ├── index.html
-│   ├── macros/ui.html     # cherry_icon, entry_row, pocket_card, category_row
-│   └── partials/          # Modais e seções parciais HTMX
-├── static/
-│   ├── app.css            # Tokens, tema Caderninho de Cerejas, privacidade e responsivo
-│   ├── app.js             # Curvas SVG, GSAP, estado de <details>, privacidade e atalhos
-│   ├── manifest.webmanifest
-│   └── vendor/            # HTMX, Alpine.js, GSAP, ScrollTrigger e fontes DM Sans / Kalam locais
-├── tests/test_app.py      # Suíte unittest + TestClient (12 testes)
-├── app.py                 # Entrada enxuta FastAPI (38 linhas)
-├── db.py                  # Fachada de compatibilidade para import db
-├── requirements.txt       # Dependências pinadas
-├── AVALIACAO.md           # Checklist completo da avaliação e melhorias concluídas
+├── app.py                 # Entrada FastAPI (20 routers registrados)
+├── core/                  # config.py, customization.py, security.py
+├── repositories/          # 22 repositórios SQLite + migrations.py (v1..v6) + backup.py
+├── services/              # 23 módulos (finanças, fluxo, importadores, patrimônio, inteligência, vida)
+├── routers/               # 22 módulos (221 decorators @router.*) + web.py
+├── templates/             # 54 templates Jinja2 (6 folhas, sub-abas Finanças, modais e macros)
+├── static/                # app.css, vida.css, app.js, sw.js, manifest, icons/ e vendor/
+├── scripts/reset_pin.py   # Recuperação CLI para PIN local
+├── tests/                 # 7 arquivos unittest + TestClient (50 testes)
+├── requirements.txt       # Dependências pinadas (inclui cryptography, pillow, pypdf)
+├── IDEIAS_EVOLUCAO.md     # Diagnóstico pós-ca053e6 e catálogo de ideias
+├── ARQUITETURA_NOSSO_CADERNINHO.md  # Blueprint arquitetural completo (S0..S10)
 ├── PRODUCT.md             # Visão de produto e regras de negócio
-├── ARCHITECTURE.md        # Esquema SQLite v2, rotas (46) e segurança
-└── DESIGN.md              # Sistema visual completo
+├── ARCHITECTURE.md        # Esquema SQLite v6, segurança e organização de módulos
+└── DESIGN.md              # Sistema visual Caderninho de Cerejas + paletas + tema Luminária
 ```
 
 ## Repositório

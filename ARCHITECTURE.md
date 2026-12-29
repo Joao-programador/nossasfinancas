@@ -1,103 +1,56 @@
 # ARCHITECTURE.md
 
 ## 1. Visão Geral
-O **Nossas Finanças** segue arquitetura **Hypermedia-Driven** em camadas Python puras (`core/`, `repositories/`, `services/`, `routers/`), com `app.py` enxuto (`38` linhas) e fachada `db.py` para compatibilidade. Todos os assets frontend (`HTMX 2.0.4`, `Alpine.js 3.14.8`, `GSAP 3.12.7`, `ScrollTrigger`, fontes `DM Sans` e `Kalam`) ficam vendorizados em `static/vendor/` para operação 100% offline.
+**Nosso Caderninho (Nossas Finanças)** segue arquitetura **Hypermedia-Driven** 100% Python em camadas (`core/`, `repositories/`, `services/`, `routers/`), com `app.py` enxuto registrando `20` routers de domínio (`221` decorators `@router.*`). Todos os assets frontend (`HTMX 2.0.4`, `Alpine.js 3.14.8`, `GSAP 3.12.7`, `ScrollTrigger`, fontes `DM Sans` e `Kalam`) ficam vendorizados em `static/vendor/`.
 
 ```mermaid
 flowchart LR
-    U["Navegador (HTML + HTMX + Alpine + GSAP locais)"] -->|"HTTP / CSRF guard"| M["Middleware (core/security.py)"]
-    M --> R["Routers (routers/*.py)"]
-    R --> S["Services (services/finance.py, formatting.py)"]
-    S --> D["Repositories (repositories/*.py)"]
-    D --> DB["SQLite v2 (FINANCAS_DB_PATH)"]
-    R --> J["Jinja2 + Macros (templates/)"]
-    J -->|"HTML parcial / 422 inline / HX-Push-Url"| U
+    U["Navegador + PWA SW (static/sw.js apenas /static/*)"] -->|"HTTP / CSRF / PIN gate"| M["Middleware (core/security.py)"]
+    M --> R["22 Routers (routers/*.py)"]
+    R --> S["23 Services (services/*.py)"]
+    S --> D["22 Repositories (repositories/*.py)"]
+    D --> DB["SQLite v6 (54 tabelas, FINANCAS_DB_PATH)"]
+    R --> J["54 Templates Jinja2 (templates/)"]
+    J -->|"HTML parcial / 422 inline / HX-Push-Url / OOB"| U
 ```
 
-## 2. Esquema do Banco de Dados (`PRAGMA user_version = 2`)
-Migrações versionadas, idempotentes e não destrutivas em `repositories/migrations.py`, com backup automático em `backups/` antes de evoluir bancos existentes.
+## 2. Banco de Dados (`PRAGMA user_version = 6`, `54` tabelas)
+Migrações idempotentes e transacionais (sem `executescript`) em `repositories/migrations.py`, com backup automático em `<dir_do_db>/backups/` antes de evoluir versões antigas:
 
-| Tabela | Propósito | Colunas principais |
-|---|---|---|
-| `settings` | Configuração global (`id=1`) | `partner1_name`, `partner2_name`, `split_mode`, `custom_p1_pct`, `goals_target_pct`, `free_notes`, `updated_at` |
-| `month_settings` | Override mensal de divisão (`v2`) | `month` (PK), `split_mode`, `custom_p1_pct`, `updated_at` |
-| `macro_categories` | Grupos principais ordenáveis | `id`, `name` (`UNIQUE COLLATE NOCASE`), `target_pct`, `color_key`, `includes_goals`, `sort_order`, `created_at` |
-| `categories` | Fonte única de categorias e metas `%` | `id`, `name` (`UNIQUE COLLATE NOCASE`), `macro_id` (FK `ON DELETE SET NULL`), `target_pct`, `created_at` |
-| `entries` | Entradas, gastos, cartões e parcelas | `id`, `kind`, `title`, `category`, `owner`, `amount`, `due_day`, `is_recurring`, `start_month`, `end_month`, `notes`, `payment_method`, `card_name`, `installment_total`, `default_paid_by` |
-| `entry_months` | Estado e valor mensal realizado | PK(`entry_id`, `month`), `is_done`, `is_skipped`, `actual_amount`, `paid_by` |
-| `goals` | Metas de médio e longo prazo | `id`, `title`, `target_amount`, `saved_amount`, `monthly_planned`, `owner`, `due_month`, `notes` |
-| `goal_months` | Override/snapshot mensal de aporte | PK(`goal_id`, `month`), `planned_amount`, `is_contributed` |
-| `notes_plan` | Checklist livre de cortes/ideias | `id`, `text`, `kind`, `estimated_saving`, `owner`, `is_done`, `created_at` |
+- **`v1`:** consolidação de metas em `categories.target_pct`, `macro_categories`, `entry_months`, `goal_months`, `notes_plan`.
+- **`v2`:** `month_settings`, colunas de cartão/parcelas/`default_paid_by` em `entries`, `actual_amount`/`paid_by` em `entry_months`, `due_month` em `goals`.
+- **`v3`:** `undo_log`, `settlements`, `month_closures`, `dismissed_alerts`, colunas estendidas de `settings`, `split_override_p1_pct` em `entries`, campos `wish_*` em `notes_plan` e índices compostos.
+- **`v4`:** colunas de personalização em `settings` (`custom_labels_json`, `custom_lists_json`, `paper_style`, `accent_palette`) e tabelas de **Compras** e **Casa** (`grocery_items`, `pantry_items`, `shopping_items`, `partner_sizes`, `house_tasks`, `house_repairs`, `maintenance_plans`, `home_assets`, `vault_items`, `service_providers`, etc., sem `CHECK` rígido em listas personalizáveis).
+- **`v5`:** tabelas de **Planos** e **Agenda** (`date_ideas`, `trips`, `trip_days`, `trip_packing`, `trip_expenses`, `recipes`, `media_shelf`, `agenda_events`, `important_dates`, `couple_reminders`, `sunday_checkins`, etc.).
+- **`v6`:** finanças avançadas (`credit_cards`, `card_statements`, `seasonal_events`, `import_batches`, `import_rules`, `accounts`, `transfers`, `debts`, `debt_amortizations`, `investments`, `investment_snapshots`, `tags`, `entry_tags`, `entry_templates`, `category_rollovers`, `attachments`), FKs opcionais em `entries` e backfill automático de `card_name` para `credit_cards`.
 
-*Nota de migração (`v1`):* a antiga tabela espelho `category_budgets` foi mesclada em `categories.target_pct` e removida.
+### Caminho, Journal e Backups
+- `FINANCAS_DB_PATH` define o caminho do banco (padrão: `financas.db` na raiz); `FINANCAS_ATTACHMENTS_DIR` define a pasta de anexos (padrão: `<dir_do_db>/attachments`).
+- Fora do OneDrive: `PRAGMA journal_mode = WAL`; dentro do OneDrive: `DELETE`.
+- `repositories/backup.py`: snapshot diário automático, backup/restore JSON cobrindo todas as `54` tabelas em ordem segura de FK, `.zip` com `backup.json` + `attachments/` (sem path traversal/symlinks), `.nfbackup` cifrado (`NFBK1\n` + PBKDF2-SHA256 200k + AES-GCM via `cryptography`) e `PRAGMA quick_check` exposto em `GET /health`.
 
-### Modo de Journal e Caminho Configurável
-- `FINANCAS_DB_PATH` define o caminho do banco (padrão: `financas.db` na raiz).
-- Fora do OneDrive: `PRAGMA journal_mode = WAL`.
-- Dentro do OneDrive: `PRAGMA journal_mode = DELETE` (evita corrupção por sincronização de `-wal`/`-shm`), exibindo dica discreta na interface.
-- Backups rotativos (até `5` cópias via `sqlite3.Connection.backup`) salvos em `<dir_do_db>/backups/`.
+## 3. Organização de Módulos
 
-## 3. Catálogo de Rotas (46 rotas de aplicação + `/favicon.ico`)
+- **`core/`:** `config.py` (caminhos, `ALLOW_LAN`, `ASSET_VERSION` incluindo `sw.js` e ícones PNG), `customization.py` (labels/listas/paletas/papéis), `security.py` (Host/LAN, CSRF estrito por porta, CSP, `scrypt` + HMAC-SHA256 cookie de sessão PIN).
+- **`routers/` (221 decorators `@router.*`):**
+  - Core/shell: `pages.py` (22: `/`, `/financas`, `/health`, `/sw.js`, `/lock`, `/unlock`, `/logout`, `/settings/pin`, `/backup.*`, `/export.csv`, `/search`, `/history`, `/calendar-day`), `web.py` (`build_shell_context`, Jinja filters), `customize.py` (3), `undo.py` (2), `quick_add.py` (5).
+  - Finanças: `cards.py` (15, registrado **antes** de `entries.router` para que `POST /entries/batch` não seja capturado por `POST /entries/{entry_id}`), `entries.py` (7), `settings.py` (4), `goals.py` (8), `budgets.py` (3), `notes.py` (6), `categories.py` (7), `settlements.py` (2), `closures.py` (4), `imports.py` (6), `wealth.py` (16), `attachments.py` (4), `analytics.py` (7).
+  - Folhas de vida: `home.py` (2), `shopping.py` (22), `house.py` (29), `plans.py` (28), `agenda.py` (19).
+- **`services/`:** `formatting.py`, `finance.py`, `undo.py`, `quick_add.py`, `alerts.py` (integra vencimentos, metas, despensa, consertos, manutenções, garantias de `home_assets` e `attachments`, datas importantes, fechamento de cartão e `category_spikes` de `intelligence.py`), `home_today.py`, `shopping.py`, `house.py`, `plans.py`, `agenda.py`, `cards.py`, `forecast.py`, `wealth.py`, `intelligence.py`, `simulator.py`, `analytics.py`, `reports.py` e `importers/` (`ofx_parser.py`, `csv_profiles.py`, `pdf_parser.py`, `rule_engine.py`).
+- **`scripts/reset_pin.py`:** utilitário CLI local para recuperar acesso caso o PIN seja esquecido.
 
-### `routers/pages.py` (12 rotas + favicon)
-- `GET /health`: status e `schema_version`.
-- `GET /`: página completa.
-- `GET /workspace`: partial do workspace (emite `HX-Push-Url: /?month=...` para manter URL sincronizada).
-- `GET /calendar-day`: painel do dia selecionado (respeita filtros ativos).
-- `GET /history`: gráfico SVG + comparativo (`h=6|12`).
-- `GET /modal/search`, `GET /search`: busca global ao vivo.
-- `GET /modal/shortcuts`: legenda de atalhos de teclado.
-- `GET /modal/backup`, `GET /backup.json`, `POST /backup/restore`: backup completo e restauração transacional.
-- `GET /export.csv`: CSV UTF-8 BOM (`scope=month|full`) com proteção contra *formula injection*.
-- `GET /favicon.ico`: `204 No Content`.
+## 4. Segurança e PWA Offline
+- **CSRF e Host guard:** `POST`/`PUT`/`PATCH`/`DELETE` exigem mesma origem/porta; `FINANCAS_ALLOW_LAN=1` libera exclusivamente IPs privados RFC1918 + `.local`.
+- **PIN opcional:** `hashlib.scrypt` (`N=16384, r=8, p=1`), salt de 16 bytes, cookie `nf_session` (`HttpOnly; SameSite=Strict`) assinado por `<dir_do_db>/.session_secret`.
+- **Anexos:** whitelist `{.pdf, .png, .jpg, .jpeg, .webp}`, limite 5 MB, conferência de *magic bytes*, nome salvo com `uuid4().hex`, `X-Content-Type-Options: nosniff` e checagem de contenção dentro de `ATTACHMENTS_DIR`.
+- **Service Worker (`static/sw.js`):** Cache-First apenas em GET mesmo-origin `/static/*` (exceto `/static/sw.js`); Network-Only absoluto para todas as rotas de dados/HTML/mutações, com página offline acolhedora quando o servidor local está parado.
+- **CSV / HTML standalone:** sanitização contra *formula injection* em CSV e escape/ausência de URLs externas em relatórios standalone.
 
-### `routers/entries.py` (7 rotas)
-- `GET /modal/entry/new`, `GET /modal/entry/{entry_id}/edit`
-- `POST /entries`, `POST /entries/{entry_id}`
-- `POST /entries/{entry_id}/toggle-done`, `POST /entries/{entry_id}/paid-by`
-- `DELETE /entries/{entry_id}`
-
-### `routers/settings.py` (4 rotas)
-- `GET /modal/settings`, `POST /settings` (`apply_scope=month|global`)
-- `POST /settings/split`, `DELETE /settings/month-split`
-
-### `routers/goals.py` (8 rotas)
-- `GET /modal/goal/new`, `GET /modal/goal/{goal_id}/edit`
-- `POST /goals`, `POST /goals/{goal_id}`, `DELETE /goals/{goal_id}`
-- `POST /goals/{goal_id}/month-amount` (bloqueia `422` se `is_contributed=1`), `DELETE /goals/{goal_id}/month-amount` (volta ao padrão)
-- `POST /goals/{goal_id}/toggle-contributed`
-
-### `routers/budgets.py` (3 rotas)
-- `GET /modal/budgets` (contexto leve sem carregar calendário/notas/histórico)
-- `POST /budgets`, `POST /budgets/single` (ambos validam teto `<= 100%` com `422` inline)
-
-### `routers/notes.py` (5 rotas)
-- `POST /notes`, `POST /notes/freeform` (registrado antes de `/notes/{note_id}`)
-- `POST /notes/{note_id}`, `POST /notes/{note_id}/toggle`, `DELETE /notes/{note_id}`
-- Checklist (`#notes-list-card`) e bloco pautado (`#notes-pad-card`) atualizam de forma independente.
-
-### `routers/categories.py` (7 rotas)
-- `POST /macros`, `POST /macros/{macro_id}`, `POST /macros/{macro_id}/move`, `DELETE /macros/{macro_id}`
-- `POST /categories`, `POST /categories/{cat_id}`, `DELETE /categories/{cat_id}`
-
-## 4. Segurança e Performance
-- **Proteção CSRF local (`core/security.py`):** bloqueia `POST`/`PUT`/`PATCH`/`DELETE` com `Sec-Fetch-Site: cross-site` ou `Origin`/`Referer` divergente (`403`).
-- **Headers de segurança:** `Content-Security-Policy` estrito em `'self'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
-- **Sanitização CSV:** prefixo `'` em células textuais iniciadas por `=`, `+`, `-`, `@`, `\t` ou `\r`.
-- **Cache-busting:** `?v=<sha256[:10]>` em CSS, JS e `fonts.css` com `Cache-Control: public, max-age=31536000, immutable`.
-- **Preservação de estado UI:** `static/app.js` preserva `<details data-cat-key>` abertos e foco de teclado em swaps `#workspace`.
-
-## 5. Testes (`tests/test_app.py`)
-12 testes `unittest` + `TestClient` sobre banco temporário validando:
-- Parser `Decimal` (`1.500`, `1.500,50`, `1,500.50`, rejeição de `1e3`).
-- Normalização `slugify_ascii`.
-- Offline completo (zero CDNs externos), headers de segurança e cache-busting.
-- Teto `<= 100%` em todas as rotas de metas e macros + preservação de erro `422`.
-- `sqlite3.IntegrityError` (`UNIQUE` vs `FOREIGN KEY`) e reordenação `sort_order`.
-- `end_month`, cartões/parcelas (`1/3`, `3/3`), `actual_amount`, `paid_by`/acerto rápido e divisão mensalizada.
-- Trava e reset de objetivos + ritmo de `due_month`.
-- Alvos independentes de `#notas`, edição e preservação de formulário em `422`.
-- Proteção CSRF (`403`), `HX-Push-Url`, sanitização CSV e roundtrip de backup JSON.
-- Migração de banco legado `v0` (incluindo `category_budgets` -> `categories.target_pct`).
-- Busca global e histórico de 12 meses.
-- Ausência de travessões em todo o repositório.
+## 5. Suíte de Testes (7 arquivos, 50 testes)
+- `tests/test_app.py` (12): parser `Decimal`, slugs, offline/CSP, teto `100%`, macros, parcelas/acerto, trava de objetivos, notas, CSRF/backup/CSV, migração `v0`, busca/histórico, zero travessões.
+- `tests/test_audit_regressions.py` (16): regressões pós-`ca053e6` (porta CSRF, transação atômica, `norm_text`, 404 macro, backup com `#`, `calendar-day` leve).
+- `tests/test_couple_finance_v3.py` (6): override de divisão por lançamento, Undo, fechamento/selo, Geladeira 30 dias, Quick Add e alertas, configurações estendidas.
+- `tests/test_life_modules.py` (4): render das 6 folhas + personalização + pontes `P1`..`P5` + busca universal.
+- `tests/test_cards_imports_forecast.py` (4): roteamento de fatura, limite comprometido, pagamento/antecipação, sazonais, forecast 30..365d, OFX/CSV/parcelas/regras/rollback e `/entries/batch`.
+- `tests/test_wealth_analytics.py` (3): contas/transferências neutras/Price-SAC/investimentos, segurança de anexos (rejeita `.svg`, `.html`, PDF falso, `>5MB`), anomalias, saúde, simulador sem escrita no DB e relatórios HTML offline.
+- `tests/test_perf_concurrency.py` (5): concorrência SQLite WAL em 6 threads, fuzzing de parsers (`parse_brl_amount`, `parse_quick_add`, `detect_installment`, `parse_csv`, `parse_ofx`), matriz WCAG AA (`>= 4.5:1`) em claro + `lamp` + 4 paletas, migração sintética `v0/v2 -> v6` e benchmark de 5.000 lançamentos / 60 meses.

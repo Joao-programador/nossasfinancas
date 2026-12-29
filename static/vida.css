@@ -1360,6 +1360,48 @@ html[data-theme="lamp"] .cal-cell.is-today .cal-day-num {
   color: #1d1417;
 }
 
+html[data-theme="lamp"] .btn-icon,
+html[data-theme="lamp"] .app-topbar .btn-icon {
+  color: var(--ink);
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+}
+
+html[data-theme="lamp"] .btn-icon:hover,
+html[data-theme="lamp"] .app-topbar .btn-icon:hover {
+  color: var(--rose-dark);
+  background: #4b2a37;
+  border-color: var(--rose);
+}
+
+@media (max-width: 639px) {
+  .cart-checkout-bar {
+    position: static !important;
+    margin-top: 0.75rem;
+  }
+}
+
+@media (max-width: 359px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  .page-shell,
+  .life-card,
+  .node-card,
+  .cat-node,
+  .hub-card {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .page-shell {
+    padding-inline: 0.55rem;
+  }
+  .life-card {
+    padding-inline: 0.7rem;
+  }
+}
+
 /* Modo compacto de densidade */
 body.density-compact .node-row { padding: 0.42rem 0.72rem; }
 body.density-compact .cat-summary { padding: 0.52rem 0.78rem; }

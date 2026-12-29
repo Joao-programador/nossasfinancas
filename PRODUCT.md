@@ -1,36 +1,47 @@
 # PRODUCT.md
 
 ## 1. Visão do Produto
-**Nossas Finanças** é um caderno visual de planejamento financeiro mensal feito para um **casal** usar lado a lado em uma única página, 100% local e offline, sem planilhas confusas, sem jargão bancário e sem cadastro ou nuvem.
+**Nosso Caderninho (Nossas Finanças)** é um sistema operacional pessoal para um **casal que mora junto**, 100% local, offline e acolhedor como um caderninho de papel. Ele evolui do planejamento financeiro mensal para cobrir o dia a dia compartilhado em 6 folhas organizadas sem poluir a tela principal: `Hoje`, `Finanças`, `Compras`, `Casa`, `Planos` e `Agenda`.
 
-A pergunta central que o aplicativo responde em segundos é:
-> *"Quanto entra para cada um de nós neste mês, para onde cada percentual e fatura estão indo, quem pagou o quê, quanto queremos guardar e, no fim das contas, quanto sobra livre no bolso de cada um?"*
+A pergunta central que o produto responde em segundos é:
+> *"O que importa para nós hoje, como estão nossas contas e planos juntos, quem cuida de cada coisa e quanto sobra para os nossos sonhos?"*
 
-## 2. Escopo Funcional (6 Seções em Página Única)
+## 2. Escopo Funcional (6 Folhas)
 
-1. **Canvas de Fluxo (`#canvas`) + Conta no Bolso e Acerto Rápido (`#sobra-individual`):** rendas por parceiro e conjuntas, hub central com divisão mensalizada ou global, resumo de cartões, despesas agrupadas por categoria (filtráveis por macrocategoria), objetivos do mês, sobra livre, recibos passo a passo e acerto rápido entre os parceiros baseado em `paid_by`.
-2. **Categorias e Macrocategorias (`#categorias`):** gestão completa com criação, edição, reordenação (`sort_order`), renomeio propagado, exclusão segura e limite de `100%` validado no servidor em todas as rotas.
-3. **Objetivos do Casal (`#objetivos`):** metas de médio e longo prazo com barra dupla, estimativa de prazo, cálculo de ritmo necessário até `due_month`, override mensal com botão **Voltar ao padrão** e trava em meses já marcados como guardados.
-4. **Caderno de Cortes e Ideias (`#notas`):** checklist independente (`Cortar`, `Revisar`, `Ideia`) com edição inline, confirmação ao excluir, conversão para gasto ou objetivo e bloco pautado livre protegido contra perda de rascunho.
-5. **Evolução Mês a Mês (`#historico`):** gráfico de barras SVG inline de `6` ou `12` meses e comparativo de variação em `R$` e `%` com o mês anterior.
-6. **Calendário Mensal (`#calendario`):** grade acessível `Dom` a `Sáb`, filtros combinados (tipo, responsável, macrocategoria, status, cartão e busca textual), painel lateral do dia filtrado e próximos pendentes.
+1. **Hoje (`/hoje`):** painel leve do dia com vencimentos urgentes, tarefas e consertos prioritários, lembretes fixados, datas próximas, resumo de mercado e Geladeira de 30 dias.
+2. **Finanças (`/financas` + 4 sub-áreas):**
+   - **Mês (`/financas`):** Canvas SVG Bézier, divisão mensalizada ou global, valor variável mensal (`actual_amount`), cartões/parcelas, macrocategorias, metas `%` unificadas (`<= 100%`), conta no bolso, acerto rápido + registro de Pix (`settlements`), objetivos com prazo e **Pomar dos sonhos SVG**, caderno livre com **Geladeira (30 dias)**, fechamento/selo do mês (`month_closures`), **Encontro do Café**, evolução SVG 6/12 meses e calendário mensal.
+   - **Cartões & Fluxo (`/financas/fluxo`):** limite comprometido/disponível, melhor dia, pagamento total/parcial de fatura, antecipação de parcelas, eventos sazonais (provisão anual/12), tags, modelos rápidos, ações em lote e projeção de caixa em `30/90/180/365` dias.
+   - **Patrimônio (`/financas/patrimonio`):** contas bancárias com reconciliação, transferências neutras entre contas, dívidas com simulação Price/SAC e amortização, investimentos com snapshots e meta de alocação.
+   - **Importar (`/financas/importar`):** OFX (SGML/XML), CSV (Nubank, Inter, Itaú, Bradesco, Santander, C6 e genérico) e PDF assistido (`pypdf`), deduplicação por hash, parcelas `i/N`, regras aprendidas e rollback por lote.
+   - **Análises & Memórias (`/financas/analises`, `/financas/retrospectiva`):** anomalias, score de saúde financeira, inflação pessoal, efeito cafezinho, simulador "E se?", Sankey SVG, heatmap de 365 dias, comparativo entre dois meses e relatório HTML standalone offline.
+3. **Compras (`/compras`):** mercado por corredor com checkout para lançamento financeiro, lista "Precisamos", despensa e tabela de medidas do casal.
+4. **Casa (`/casa`):** tarefas com rotação automática, consertos com vínculo financeiro, manutenção preventiva, cofre doméstico e prestadores.
+5. **Planos (`/planos`):** ideias de passeios, viagens completas (roteiro, mala, orçamento), receitas (ingredientes -> mercado) e estante cultural.
+6. **Agenda (`/agenda`):** calendário unificado, datas importantes com contagem regressiva e ponte para presentes, lembretes e check-in de domingo.
 
-## 3. Regras de Negócio Atualizadas
+## 3. Personalização e Pontes entre Folhas
+- **Personalização (`/modal/customize`):** título do app, subtítulo, rótulo do casal, nomes de todas as abas/sub-abas/seções, listas editáveis (corredores, cômodos, grupos de compras, especialidades, tipos de mídia), estilo de papel (`dots`/`lined`/`plain`) e paleta de destaque (`cherry`/`matcha`/`peony`/`warm`).
+- **Pontes integradas:**
+  - `P1`: checkout do mercado ou item de "Precisamos" abre lançamento financeiro pré-preenchido (`from_shopping_id`).
+  - `P2`: conserto da casa abre lançamento financeiro pré-preenchido (`from_repair_id`).
+  - `P3`: data importante gera ideia de presente em Compras.
+  - `P4`: receita envia ingredientes diretamente para o mercado.
+  - `P5`: ideia de passeio agenda evento na Agenda.
+  - `P6`: anexos de nota fiscal/garantia alimentam alertas locais de vencimento.
+
+## 4. Regras de Negócio Principais
 
 | Regra | Comportamento |
 |---|---|
-| **Formatos monetários (`Decimal`)** | Aceita `1.500`, `1.500,50`, `1,500.50`, `1500,50`, `1500.5`, `R$ 300,25`; rejeita notação científica (`1e3`), negativos e formatos inválidos. |
-| **Valor variável por mês** | `entry_months.actual_amount` sobrepõe `entries.amount` apenas naquele mês, preservando meses passados e futuros. |
-| **Cartão e parcelas (`Nx`)** | Compras com `installment_total >= 2` ativam recorrência e definem automaticamente `end_month = shift_month(start_month, N - 1)`, exibindo `i/N`. |
-| **Divisão por mês** | `month_settings` guarda exceções de `split_mode`/`custom_p1_pct` para meses específicos; sem exceção, herda `settings`. |
-| **Acerto rápido do casal** | Calcula a diferença entre o que cada parceiro efetivamente pagou em despesas compartilhadas (`owner='couple'`, `is_done=1`, `paid_by in ('p1','p2')`) e sua cota justa conforme a regra do mês. |
-| **Recorrência e `end_month`** | Exclusão oferece `Só neste mês`, `Daqui para frente` (quando `start_month < month`) e `Excluir tudo`. Editar `end_month` em branco reabre a recorrência; `end_month < start_month` é bloqueado com `422`. |
-| **Snapshot e trava de objetivos** | Ao marcar guardado em um mês, o aporte é congelado e bloqueado contra edição direta (`422`) até que o usuário desmarque. |
-| **Metas `%` globais** | Fonte única em `categories.target_pct` + `settings.goals_target_pct`, com teto `<= 100%` validado em todas as rotas. Soma de `macro_categories.target_pct` também respeita `<= 100%`. |
-| **Caderno livre** | 100% independente do saldo oficial; checklist e bloco pautado têm alvos HTMX separados. |
-| **Backup e exportação** | JSON completo restaurável de forma transacional (com snapshot automático pré-restauração) e CSV UTF-8 BOM sanitizado contra *formula injection*. |
+| **Dinheiro exato (`Decimal`)** | Parsing BR/EN seguro (`parse_brl_amount`) com `ROUND_HALF_UP`; rejeita negativos, notação científica, `NaN` e `Inf`. |
+| **Divisão do casal** | `proportional`, `equal` ou `custom`, global ou mensalizada (`month_settings`), com override opcional por lançamento (`split_override_p1_pct`) e política para renda conjunta (`couple_income_policy`). |
+| **Metas `%` e objetivos** | `categories.target_pct` + `settings.goals_target_pct <= 100%` em todas as rotas. Objetivos marcados como guardados ficam travados (`422`) até desmarcar. |
+| **Fechamento e Undo** | Meses fechados recebem selo imutável até reabertura explícita. Exclusões e marcações rápidas suportam toast Undo / `Ctrl+Z`. |
+| **Privacidade e segurança** | 100% offline, PIN local opcional (`scrypt` + HMAC cookie), CSRF/Origin estrito, LAN liberada somente por `FINANCAS_ALLOW_LAN=1`, backup `.nfbackup` AES-GCM e `.zip` com anexos. |
+| **Simulador sem efeitos colaterais** | `/simulator/run` calcula cenários em memória sem gravar no banco de dados. |
 
-## 4. Fora de Escopo
-- Autenticação multi-usuário ou sincronização em nuvem (foco local e privado).
-- Integração bancária automática / Open Finance.
-- Build step externo JavaScript.
+## 5. Fora de Escopo
+- Sincronização em nuvem, contas multi-tenant ou telemetria externa.
+- Open Finance / credenciais bancárias salvas no app.
+- Build step JavaScript ou dependências Node.js.
