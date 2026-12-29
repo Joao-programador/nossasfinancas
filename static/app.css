@@ -1951,6 +1951,250 @@ dialog.app-dialog::backdrop {
 }
 
 /* =====================================================
+   CATEGORIAS E MACROCATEGORIAS
+   ===================================================== */
+.cats-divider {
+  border-top: 1px solid var(--border);
+}
+
+.catmgr-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.catmgr-notice {
+  background: var(--green-tint);
+  border: 1px solid var(--green-border);
+  color: var(--green-dark);
+  padding: 0.62rem 0.9rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.catmgr-overview {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 14px -10px rgba(42, 25, 28, 0.16);
+  padding: 0.9rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.catmgr-overview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.catmgr-overview-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+.catmgr-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+.catmgr-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.catmgr-create-form {
+  background: var(--surface-soft);
+  border: 1px dashed var(--rose-border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.macro-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.macro-card {
+  background: var(--surface);
+  border: 1.5px solid var(--rose-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 5px 16px -12px rgba(42, 25, 28, 0.2);
+  overflow: hidden;
+  min-width: 0;
+}
+.macro-card.is-green { border-color: var(--green-border); }
+.macro-card.is-red { border-color: var(--red-border); }
+
+.macro-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.72rem 0.95rem;
+  background: var(--rose-tint);
+  border-bottom: 1px solid var(--rose-border);
+}
+.macro-card.is-green .macro-card-head {
+  background: var(--green-tint);
+  border-bottom-color: var(--green-border);
+}
+.macro-card.is-red .macro-card-head {
+  background: var(--red-tint);
+  border-bottom-color: var(--red-border);
+}
+
+.macro-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.macro-target-pill {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.16rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+
+.macro-progress-block {
+  padding: 0.72rem 0.95rem;
+  border-bottom: 1px solid #f0e3e1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+.macro-numbers {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
+.macro-edit-panel {
+  padding: 0.75rem 0.95rem;
+  background: #fcf7f6;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.macro-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 108px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.ungrouped-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 14px -10px rgba(42, 25, 28, 0.16);
+  overflow: hidden;
+}
+.ungrouped-head {
+  padding: 0.75rem 1rem;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.ungrouped-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ungrouped-sub {
+  margin: 0.1rem 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.catmgr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.catmgr-list.is-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+.catmgr-row {
+  padding: 0.62rem 0.9rem;
+  border-bottom: 1px solid #f0e3e1;
+}
+.catmgr-row:last-child {
+  border-bottom: none;
+}
+.catmgr-list.is-grid .catmgr-row.is-card-item {
+  border-right: 1px solid #f0e3e1;
+  border-bottom: 1px solid #f0e3e1;
+}
+.catmgr-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.catmgr-row-name {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catmgr-row-meta {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+.catmgr-inline-edit {
+  margin-top: 0.48rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .macro-edit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================
    CADERNO LIVRE DE CORTES E IDEIAS
    ===================================================== */
 .notes-divider {

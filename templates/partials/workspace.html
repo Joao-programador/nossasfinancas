@@ -68,6 +68,7 @@
 
     <nav class="topbar-actions" aria-label="Seções da página">
       <a href="#canvas" class="nav-jump">Canvas</a>
+      <a href="#categorias" class="nav-jump">Categorias</a>
       <a href="#objetivos" class="nav-jump">Objetivos</a>
       <a href="#notas" class="nav-jump">Caderno</a>
       <a href="#calendario" class="nav-jump">Calendário</a>
@@ -606,6 +607,9 @@
                     <polyline points="9 18 15 12 9 6"></polyline>
                   </svg>
                   <span class="cat-name">{{ cat.name }}</span>
+                  {% if cat.macro_name %}
+                  <span class="owner-chip {% if cat.macro_color == 'green' %}is-p1{% elif cat.macro_color == 'rose' %}is-couple{% endif %}" style="font-size:0.68rem;">{{ cat.macro_name }}</span>
+                  {% endif %}
                 </div>
                 <span class="cat-total tabular">
                   {{ cat.total|brl }}
@@ -970,7 +974,20 @@
   </section>
 
   {# ===================================================
-     SECAO 2: OBJETIVOS E METAS DO CASAL
+     SECAO 2: CATEGORIAS E MACROCATEGORIAS
+     =================================================== #}
+  <section id="categorias" class="section-block cats-divider" aria-labelledby="categories-heading">
+    <div class="section-head">
+      <div>
+        <h2 id="categories-heading" class="section-title">Categorias e macrocategorias</h2>
+        <p class="section-subtitle">Veja todas as categorias em um lugar só, renomeie, exclua com segurança e agrupe dentro de macrocategorias com meta % da renda.</p>
+      </div>
+    </div>
+    {% include "partials/categories_section.html" %}
+  </section>
+
+  {# ===================================================
+     SECAO 3: OBJETIVOS E METAS DO CASAL
      =================================================== #}
   <section id="objetivos" class="section-block goals-divider" aria-labelledby="goals-heading">
     <div class="section-head">

@@ -88,6 +88,25 @@ def init_db() -> None:
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS macro_categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                target_pct REAL NOT NULL DEFAULT 0.0 CHECK (target_pct >= 0.0 AND target_pct <= 100.0),
+                color_key TEXT NOT NULL DEFAULT 'rose' CHECK (color_key IN ('green', 'rose', 'red')),
+                includes_goals INTEGER NOT NULL DEFAULT 0 CHECK (includes_goals IN (0, 1)),
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                macro_id INTEGER,
+                target_pct REAL NOT NULL DEFAULT 0.0 CHECK (target_pct >= 0.0 AND target_pct <= 100.0),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (macro_id) REFERENCES macro_categories(id) ON DELETE SET NULL
+            );
+
             CREATE TABLE IF NOT EXISTS entries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 kind TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
@@ -154,6 +173,46 @@ def init_db() -> None:
             VALUES (1, 'Você', 'Namorada', 'proportional', 50.0, 0.0, '')
             """
         )
+        # Sincroniza categorias existentes (padrao, lancamentos e category_budgets) sem criar macrocategorias
+        _sync_categories_from_existing(conn)
+
+
+def _sync_categories_from_existing(conn: sqlite3.Connection) -> None:
+    budgets = {
+        r["category"].strip().lower(): (r["category"].strip(), float(r["target_pct"]))
+        for r in conn.execute("SELECT category, target_pct FROM category_budgets").fetchall()
+    }
+    seed_names: list[str] = list(DEFAULT_EXPENSE_CATEGORIES)
+    for row in conn.execute("SELECT DISTINCT category FROM entries WHERE kind = 'expense'").fetchall():
+        c = row["category"].strip()
+        if c:
+            seed_names.append(c)
+    for orig_name, _ in budgets.values():
+        if orig_name:
+            seed_names.append(orig_name)
+
+    existing_count = conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
+    existing_lower = {
+        r["name"].strip().lower()
+        for r in conn.execute("SELECT name FROM categories").fetchall()
+    }
+
+    for raw_name in seed_names:
+        name = raw_name.strip()
+        if not name:
+            continue
+        key = name.lower()
+        if key in existing_lower:
+            continue
+        # Se ja existem categorias criadas pelo usuario, nao recria defaults que ele pode ter excluido
+        if existing_count > 0 and name in DEFAULT_EXPENSE_CATEGORIES and key not in budgets:
+            continue
+        pct = budgets[key][1] if key in budgets else 0.0
+        conn.execute(
+            "INSERT OR IGNORE INTO categories (name, macro_id, target_pct) VALUES (?, NULL, ?)",
+            (name, round(pct, 1)),
+        )
+        existing_lower.add(key)
 
 
 def get_settings(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -225,24 +284,45 @@ def save_free_notes(text: str) -> None:
 
 def fetch_category_budgets(conn: sqlite3.Connection) -> dict[str, float]:
     rows = conn.execute(
+        "SELECT name, target_pct FROM categories WHERE target_pct > 0 ORDER BY name COLLATE NOCASE"
+    ).fetchall()
+    if rows:
+        return {r["name"]: float(r["target_pct"]) for r in rows}
+    legacy = conn.execute(
         "SELECT category, target_pct FROM category_budgets ORDER BY category COLLATE NOCASE"
     ).fetchall()
-    return {r["category"]: float(r["target_pct"]) for r in rows}
+    return {r["category"]: float(r["target_pct"]) for r in legacy}
 
 
 def save_budgets(budgets: dict[str, float], goals_target_pct: float) -> None:
     with db_session() as conn:
         conn.execute("DELETE FROM category_budgets")
+        conn.execute("UPDATE categories SET target_pct = 0.0")
         for cat, pct in budgets.items():
             clean_cat = cat.strip()
             if clean_cat and pct > 0:
+                rounded = round(float(pct), 1)
                 conn.execute(
                     """
                     INSERT INTO category_budgets (category, target_pct, updated_at)
                     VALUES (?, ?, CURRENT_TIMESTAMP)
                     """,
-                    (clean_cat, round(float(pct), 1)),
+                    (clean_cat, rounded),
                 )
+                row = conn.execute(
+                    "SELECT id FROM categories WHERE LOWER(name) = LOWER(?)",
+                    (clean_cat,),
+                ).fetchone()
+                if row:
+                    conn.execute(
+                        "UPDATE categories SET target_pct = ? WHERE id = ?",
+                        (rounded, row["id"]),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, NULL, ?)",
+                        (clean_cat, rounded),
+                    )
         conn.execute(
             """
             UPDATE settings
@@ -257,9 +337,10 @@ def set_single_budget(category: str, target_pct: float) -> None:
     clean_cat = category.strip()
     if not clean_cat:
         return
+    rounded = round(max(0.0, float(target_pct)), 1)
     with db_session() as conn:
-        if target_pct <= 0:
-            conn.execute("DELETE FROM category_budgets WHERE category = ?", (clean_cat,))
+        if rounded <= 0:
+            conn.execute("DELETE FROM category_budgets WHERE LOWER(category) = LOWER(?)", (clean_cat,))
         else:
             conn.execute(
                 """
@@ -268,8 +349,192 @@ def set_single_budget(category: str, target_pct: float) -> None:
                 ON CONFLICT(category) DO UPDATE
                 SET target_pct = excluded.target_pct, updated_at = CURRENT_TIMESTAMP
                 """,
-                (clean_cat, round(float(target_pct), 1)),
+                (clean_cat, rounded),
             )
+        row = conn.execute(
+            "SELECT id FROM categories WHERE LOWER(name) = LOWER(?)",
+            (clean_cat,),
+        ).fetchone()
+        if row:
+            conn.execute("UPDATE categories SET target_pct = ? WHERE id = ?", (rounded, row["id"]))
+        else:
+            conn.execute(
+                "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, NULL, ?)",
+                (clean_cat, rounded),
+            )
+
+
+# =====================================================
+# MACROCATEGORIAS E CATEGORIAS GERENCIAVEIS
+# =====================================================
+def ensure_category(conn: sqlite3.Connection, name: str) -> None:
+    clean = name.strip()
+    if not clean:
+        return
+    row = conn.execute("SELECT id FROM categories WHERE LOWER(name) = LOWER(?)", (clean,)).fetchone()
+    if not row:
+        conn.execute(
+            "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, NULL, 0.0)",
+            (clean,),
+        )
+
+
+def fetch_macros(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT * FROM macro_categories ORDER BY sort_order ASC, id ASC"
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["includes_goals"] = bool(item["includes_goals"])
+        out.append(item)
+    return out
+
+
+def fetch_categories(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT
+            c.id,
+            c.name,
+            c.macro_id,
+            c.target_pct,
+            m.name AS macro_name,
+            m.color_key AS macro_color
+        FROM categories c
+        LEFT JOIN macro_categories m ON m.id = c.macro_id
+        ORDER BY c.name COLLATE NOCASE
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def count_all_entries_by_category(conn: sqlite3.Connection) -> dict[str, int]:
+    rows = conn.execute(
+        "SELECT LOWER(category) AS k, COUNT(*) AS cnt FROM entries WHERE kind = 'expense' GROUP BY LOWER(category)"
+    ).fetchall()
+    return {r["k"]: int(r["cnt"]) for r in rows}
+
+
+def create_macro(name: str, target_pct: float, color_key: str, includes_goals: bool) -> int:
+    with db_session() as conn:
+        max_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM macro_categories").fetchone()[0]
+        cur = conn.execute(
+            """
+            INSERT INTO macro_categories (name, target_pct, color_key, includes_goals, sort_order)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                name.strip(),
+                round(float(target_pct), 1),
+                color_key,
+                1 if includes_goals else 0,
+                int(max_order) + 1,
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def update_macro(
+    macro_id: int,
+    *,
+    name: str,
+    target_pct: float,
+    color_key: str,
+    includes_goals: bool,
+) -> bool:
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            UPDATE macro_categories
+            SET name = ?, target_pct = ?, color_key = ?, includes_goals = ?
+            WHERE id = ?
+            """,
+            (name.strip(), round(float(target_pct), 1), color_key, 1 if includes_goals else 0, macro_id),
+        )
+        return cur.rowcount > 0
+
+
+def delete_macro(macro_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM macro_categories WHERE id = ?", (macro_id,))
+        return cur.rowcount > 0
+
+
+def create_category(name: str, macro_id: int | None, target_pct: float) -> int:
+    rounded = round(max(0.0, float(target_pct)), 1)
+    clean = name.strip()
+    with db_session() as conn:
+        cur = conn.execute(
+            "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, ?, ?)",
+            (clean, macro_id, rounded),
+        )
+        if rounded > 0:
+            conn.execute(
+                """
+                INSERT INTO category_budgets (category, target_pct, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(category) DO UPDATE SET target_pct = excluded.target_pct
+                """,
+                (clean, rounded),
+            )
+        return int(cur.lastrowid)
+
+
+def update_category(cat_id: int, *, name: str, macro_id: int | None, target_pct: float) -> bool:
+    clean = name.strip()
+    rounded = round(max(0.0, float(target_pct)), 1)
+    with db_session() as conn:
+        old = conn.execute("SELECT name FROM categories WHERE id = ?", (cat_id,)).fetchone()
+        if not old:
+            return False
+        old_name = old["name"]
+        conn.execute(
+            "UPDATE categories SET name = ?, macro_id = ?, target_pct = ? WHERE id = ?",
+            (clean, macro_id, rounded, cat_id),
+        )
+        if old_name != clean:
+            conn.execute(
+                "UPDATE entries SET category = ? WHERE kind = 'expense' AND LOWER(category) = LOWER(?)",
+                (clean, old_name),
+            )
+            conn.execute("DELETE FROM category_budgets WHERE LOWER(category) = LOWER(?)", (old_name,))
+        if rounded > 0:
+            conn.execute(
+                """
+                INSERT INTO category_budgets (category, target_pct, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(category) DO UPDATE SET target_pct = excluded.target_pct, updated_at = CURRENT_TIMESTAMP
+                """,
+                (clean, rounded),
+            )
+        else:
+            conn.execute("DELETE FROM category_budgets WHERE LOWER(category) = LOWER(?)", (clean,))
+        return True
+
+
+def delete_category(cat_id: int, move_to_name: str | None = None) -> tuple[bool, int]:
+    with db_session() as conn:
+        old = conn.execute("SELECT name FROM categories WHERE id = ?", (cat_id,)).fetchone()
+        if not old:
+            return False, 0
+        old_name = old["name"]
+        cnt = conn.execute(
+            "SELECT COUNT(*) FROM entries WHERE kind = 'expense' AND LOWER(category) = LOWER(?)",
+            (old_name,),
+        ).fetchone()[0]
+        if cnt > 0:
+            target = (move_to_name or "").strip()
+            if not target or target.lower() == old_name.lower():
+                return False, int(cnt)
+            ensure_category(conn, target)
+            conn.execute(
+                "UPDATE entries SET category = ? WHERE kind = 'expense' AND LOWER(category) = LOWER(?)",
+                (target, old_name),
+            )
+        conn.execute("DELETE FROM category_budgets WHERE LOWER(category) = LOWER(?)", (old_name,))
+        conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
+        return True, 0
 
 
 def set_goals_target_pct(target_pct: float) -> None:
@@ -285,6 +550,9 @@ def set_goals_target_pct(target_pct: float) -> None:
 
 
 def list_all_budget_categories(conn: sqlite3.Connection) -> list[str]:
+    rows = conn.execute("SELECT name FROM categories ORDER BY name COLLATE NOCASE").fetchall()
+    if rows:
+        return [r["name"] for r in rows]
     merged: list[str] = list(DEFAULT_EXPENSE_CATEGORIES)
     seen = {c.lower() for c in merged}
     for row in conn.execute(
@@ -436,6 +704,8 @@ def create_entry(
                 notes,
             ),
         )
+        if kind == "expense":
+            ensure_category(conn, category)
         return int(cur.lastrowid)
 
 
@@ -480,6 +750,8 @@ def update_entry(
                 entry_id,
             ),
         )
+        if kind == "expense":
+            ensure_category(conn, category)
         return cur.rowcount > 0
 
 
@@ -721,12 +993,24 @@ def current_month_str() -> str:
 
 
 def list_all_categories(conn: sqlite3.Connection, kind: str) -> list[str]:
-    defaults = DEFAULT_INCOME_CATEGORIES if kind == "income" else DEFAULT_EXPENSE_CATEGORIES
+    if kind == "expense":
+        rows = conn.execute("SELECT name FROM categories ORDER BY name COLLATE NOCASE").fetchall()
+        merged: list[str] = [r["name"] for r in rows]
+        seen = {c.lower() for c in merged}
+        for r in conn.execute(
+            "SELECT DISTINCT category FROM entries WHERE kind = 'expense' ORDER BY category COLLATE NOCASE"
+        ).fetchall():
+            cat = r["category"].strip()
+            if cat and cat.lower() not in seen:
+                merged.append(cat)
+                seen.add(cat.lower())
+        return merged or list(DEFAULT_EXPENSE_CATEGORIES)
+    defaults = DEFAULT_INCOME_CATEGORIES
     rows = conn.execute(
         "SELECT DISTINCT category FROM entries WHERE kind = ? ORDER BY category COLLATE NOCASE",
         (kind,),
     ).fetchall()
-    merged: list[str] = list(defaults)
+    merged = list(defaults)
     seen = {c.lower() for c in defaults}
     for r in rows:
         cat = r["category"].strip()

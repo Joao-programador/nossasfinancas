@@ -1,0 +1,482 @@
+<div id="categories-panel" class="catmgr-wrap" x-data="{ showNewMacro: {{ 'false' if has_any_macro else 'true' }}, showNewCat: false }">
+  {% if cat_error %}
+  <div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+    <span>{{ cat_error }}</span>
+  </div>
+  {% endif %}
+  {% if cat_notice %}
+  <div class="catmgr-notice" role="status">
+    <span>{{ cat_notice }}</span>
+  </div>
+  {% endif %}
+
+  {# Faixa de resumo de alocacao das macrocategorias #}
+  <div class="catmgr-overview">
+    <div class="catmgr-overview-top">
+      <div class="catmgr-overview-stats tabular">
+        {% if has_any_macro %}
+          <span>Total em macrocategorias: <strong class="{% if macros_remaining_pct < 0 %}text-red{% else %}text-rose{% endif %}">{{ macros_total_target_pct|pct }}</strong>{% if total_income > 0 %} ({{ macros_total_target_amount|brl }}){% endif %}</span>
+          <span class="{% if macros_remaining_pct < 0 %}text-red{% else %}text-green{% endif %}">
+            {% if macros_remaining_pct >= 0 %}
+              Livre para alocar: <strong>{{ macros_remaining_pct|pct }}</strong>
+            {% else %}
+              Passou de 100% em <strong>{{ macros_remaining_pct|abs|pct }}</strong>
+            {% endif %}
+          </span>
+        {% else %}
+          <span>Nenhuma macrocategoria criada ainda. Crie seus próprios grupos para distribuir os percentuais da renda.</span>
+        {% endif %}
+      </div>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-rose btn-sm" @click="showNewMacro = !showNewMacro">
+          <span x-text="showNewMacro ? 'Fechar formulário' : '+ Nova macrocategoria'">+ Nova macrocategoria</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" @click="showNewCat = !showNewCat">
+          <span x-text="showNewCat ? 'Fechar' : '+ Nova categoria'">+ Nova categoria</span>
+        </button>
+      </div>
+    </div>
+
+    {% if has_any_macro %}
+    <div class="ratio-track" role="img" aria-label="Distribuição dos percentuais entre macrocategorias">
+      {% for mg in macro_groups %}
+        {% if mg.target_pct > 0 %}
+          {% set seg_w = mg.target_pct if macros_total_target_pct <= 100 else (mg.target_pct / macros_total_target_pct * 100) %}
+          <div
+            class="{% if mg.color_key == 'green' %}ratio-seg-green{% elif mg.color_key == 'red' %}ratio-seg-red{% else %}ratio-seg-rose{% endif %}"
+            style="width:{{ '%.2f'|format(seg_w) }}%;"
+            title="{{ mg.name }}: {{ mg.target_pct|pct }}"></div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="catmgr-legend tabular">
+      {% for mg in macro_groups %}
+      <span class="catmgr-legend-item">
+        <span class="col-dot col-dot-{{ mg.color_key }}" aria-hidden="true"></span>
+        <span>{{ mg.name }}: <strong>{{ mg.target_pct|pct }}</strong></span>
+      </span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {# Formulario inline: Criar Macrocategoria #}
+  <form
+    x-show="showNewMacro"
+    x-cloak
+    class="catmgr-create-form"
+    hx-post="/macros"
+    hx-target="#workspace"
+    hx-swap="innerHTML">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <div class="field" style="flex:2 1 180px;">
+      <label class="field-label" for="new-macro-name">Nome da macrocategoria</label>
+      <input id="new-macro-name" name="name" type="text" maxlength="40" required placeholder="Ex: Essenciais, Lazer, Futuro" class="field-input" style="min-height:40px;">
+    </div>
+    <div class="field" style="width:108px;">
+      <label class="field-label" for="new-macro-pct">Meta (%)</label>
+      <input id="new-macro-pct" name="target_pct" type="text" inputmode="decimal" placeholder="Ex: 50" class="field-input tabular" style="min-height:40px;">
+    </div>
+    <div class="field" style="width:132px;">
+      <label class="field-label" for="new-macro-color">Cor</label>
+      <select id="new-macro-color" name="color_key" class="field-input" style="min-height:40px;">
+        <option value="green">Verde</option>
+        <option value="rose" selected>Rosa</option>
+        <option value="red">Vermelho</option>
+      </select>
+    </div>
+    <label class="checkbox-row" style="min-height:40px;">
+      <input type="checkbox" name="includes_goals" value="1">
+      <span style="font-size:0.82rem;">Incluir Objetivos</span>
+    </label>
+    <button type="submit" class="btn btn-rose" style="min-height:40px;">Criar macro</button>
+  </form>
+
+  {# Formulario inline: Criar Categoria #}
+  <form
+    x-show="showNewCat"
+    x-cloak
+    class="catmgr-create-form"
+    hx-post="/categories"
+    hx-target="#workspace"
+    hx-swap="innerHTML">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <div class="field" style="flex:2 1 180px;">
+      <label class="field-label" for="new-cat-name">Nome da categoria</label>
+      <input id="new-cat-name" name="name" type="text" maxlength="40" required placeholder="Ex: Pets, Farmácia, Delivery" class="field-input" style="min-height:40px;">
+    </div>
+    <div class="field" style="flex:1 1 160px;">
+      <label class="field-label" for="new-cat-macro">Macrocategoria</label>
+      <select id="new-cat-macro" name="macro_id" class="field-input" style="min-height:40px;">
+        <option value="">Sem macrocategoria</option>
+        {% for mg in macro_groups %}
+        <option value="{{ mg.id }}">{{ mg.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field" style="width:108px;">
+      <label class="field-label" for="new-cat-pct">Meta % (opc.)</label>
+      <input id="new-cat-pct" name="target_pct" type="text" inputmode="decimal" placeholder="0" class="field-input tabular" style="min-height:40px;">
+    </div>
+    <button type="submit" class="btn btn-rose" style="min-height:40px;">Criar categoria</button>
+  </form>
+
+  {# Grid de Macrocategorias #}
+  {% if macro_groups %}
+  <div class="macro-grid">
+    {% for mg in macro_groups %}
+    <article class="macro-card is-{{ mg.color_key }}" x-data="{ editingMacro: false, confirmDelMacro: false }">
+      <div class="macro-card-head">
+        <div style="display:flex;align-items:center;gap:0.5rem;min-width:0;">
+          <span class="col-dot col-dot-{{ mg.color_key }}" aria-hidden="true"></span>
+          <h3 class="macro-card-title">{{ mg.name }}</h3>
+          {% if mg.includes_goals %}
+          <span class="owner-chip is-couple" title="Soma os aportes mensais dos Objetivos">+ Objetivos</span>
+          {% endif %}
+        </div>
+        <div style="display:flex;align-items:center;gap:0.25rem;flex-shrink:0;">
+          <span class="macro-target-pill tabular">{{ mg.target_pct|pct }}</span>
+          <button
+            type="button"
+            class="btn-icon"
+            @click="editingMacro = !editingMacro"
+            :aria-expanded="editingMacro ? 'true' : 'false'"
+            aria-label="Editar macrocategoria {{ mg.name }}"
+            title="Editar macrocategoria">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {# Resumo real vs meta da macro #}
+      <div class="macro-progress-block">
+        <div class="macro-numbers tabular">
+          <span>
+            <strong>{{ mg.actual_total|brl }}</strong>
+            {% if mg.target_pct > 0 and total_income > 0 %}
+              <span class="text-muted"> de {{ mg.target_amount|brl }}</span>
+            {% endif %}
+          </span>
+          <span class="{% if mg.status == 'over' %}text-red{% elif mg.status == 'ok' %}text-green{% else %}text-muted{% endif %}" style="font-weight:700;font-size:0.8rem;">
+            {% if mg.status == 'over' %}
+              {{ mg.actual_pct_income|pct }} de {{ mg.target_pct|pct }} · passou {{ mg.diff_amount|abs|brl }}
+            {% elif mg.status == 'near' %}
+              {{ mg.actual_pct_income|pct }} de {{ mg.target_pct|pct }} · cabe {{ mg.diff_amount|brl }}
+            {% elif mg.status == 'ok' %}
+              {{ mg.actual_pct_income|pct }} de {{ mg.target_pct|pct }} · cabe {{ mg.diff_amount|brl }}
+            {% elif mg.status == 'no_income' %}
+              Meta: {{ mg.target_pct|pct }} (sem renda no mês)
+            {% elif total_income > 0 %}
+              {{ mg.actual_pct_income|pct }} da renda
+            {% else %}
+              Defina a meta %
+            {% endif %}
+          </span>
+        </div>
+        <div class="cat-bar-track" aria-hidden="true">
+          <div
+            class="cat-bar-fill {% if mg.status == 'ok' %}is-ok{% elif mg.status == 'near' %}is-near{% elif mg.status == 'over' %}is-over{% else %}{% if mg.color_key == 'green' %}is-ok{% endif %}{% endif %}"
+            style="width:{{ '%.1f'|format(mg.bar_fill_pct) }}%;max-width:100%;"></div>
+          {% if mg.target_marker_pct is not none %}
+          <span class="cat-target-tick" style="left:{{ '%.1f'|format(mg.target_marker_pct) }}%;"></span>
+          {% endif %}
+        </div>
+        {% if mg.children_over_macro %}
+        <p class="field-error" style="margin-top:0.35rem;">
+          A soma das metas das filhas ({{ mg.children_target_sum|pct }}) passa do teto desta macro ({{ mg.target_pct|pct }}).
+        </p>
+        {% endif %}
+      </div>
+
+      {# Form de edicao da macro #}
+      <form
+        x-show="editingMacro"
+        x-cloak
+        class="macro-edit-panel"
+        hx-post="/macros/{{ mg.id }}"
+        hx-target="#workspace"
+        hx-swap="innerHTML">
+        <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+        <input type="hidden" name="selected_day" value="{{ selected_day }}">
+        <div class="macro-edit-grid">
+          <input name="name" type="text" maxlength="40" value="{{ mg.name }}" required aria-label="Nome da macrocategoria" class="field-input" style="min-height:36px;">
+          <div style="display:flex;align-items:center;gap:0.25rem;">
+            <input name="target_pct" type="text" inputmode="decimal" value="{{ mg.target_pct_input }}" placeholder="0" aria-label="Meta percentual" class="field-input tabular" style="min-height:36px;width:72px;text-align:right;">
+            <span class="text-muted" style="font-size:0.8rem;font-weight:700;">%</span>
+          </div>
+          <select name="color_key" aria-label="Cor da macrocategoria" class="field-input" style="min-height:36px;">
+            <option value="green" {% if mg.color_key == 'green' %}selected{% endif %}>Verde</option>
+            <option value="rose" {% if mg.color_key == 'rose' %}selected{% endif %}>Rosa</option>
+            <option value="red" {% if mg.color_key == 'red' %}selected{% endif %}>Vermelho</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <label class="checkbox-row" style="min-height:32px;">
+            <input type="checkbox" name="includes_goals" value="1" {% if mg.includes_goals %}checked{% endif %}>
+            <span style="font-size:0.8rem;">Somar Objetivos do mês aqui</span>
+          </label>
+          <div style="display:flex;gap:0.4rem;">
+            <button type="button" class="btn btn-red-soft btn-sm" @click="confirmDelMacro = true" x-show="!confirmDelMacro">Excluir</button>
+            <button type="submit" class="btn btn-rose btn-sm">Salvar macro</button>
+          </div>
+        </div>
+        <div x-show="confirmDelMacro" x-cloak class="delete-box">
+          <span style="font-size:0.8rem;color:var(--red-dark);font-weight:600;">Excluir macro "{{ mg.name }}"? As categorias filhas vão para Sem macrocategoria.</span>
+          <div style="display:flex;gap:0.4rem;">
+            <button
+              type="button"
+              class="btn btn-sm"
+              style="background:var(--red);color:#fff;"
+              hx-delete="/macros/{{ mg.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+              hx-params="none"
+              hx-target="#workspace"
+              hx-swap="innerHTML">Confirmar</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="confirmDelMacro = false">Cancelar</button>
+          </div>
+        </div>
+      </form>
+
+      {# Categorias menores dentro desta macro #}
+      <ul class="catmgr-list">
+        {% for ch in mg.children %}
+        <li class="catmgr-row" x-data="{ editCat: false, delCat: false }">
+          <div class="catmgr-row-top">
+            <div style="min-width:0;flex:1;">
+              <span class="catmgr-row-name">{{ ch.name }}</span>
+              <span class="catmgr-row-meta tabular">
+                {{ ch.month_total|brl }} neste mês{% if total_income > 0 %} ({{ ch.month_pct_income|pct }}){% endif %}
+                {% if ch.target_pct > 0 %} · meta filha {{ ch.target_pct|pct }}{% endif %}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn-icon"
+              @click="editCat = !editCat"
+              aria-label="Editar categoria {{ ch.name }}"
+              title="Editar ou mover">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <form
+            x-show="editCat"
+            x-cloak
+            class="catmgr-inline-edit"
+            hx-post="/categories/{{ ch.id }}"
+            hx-target="#workspace"
+            hx-swap="innerHTML">
+            <input type="hidden" name="month" value="{{ month }}">
+            <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+            <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <input name="name" type="text" maxlength="40" value="{{ ch.name }}" required aria-label="Nome" class="field-input" style="min-height:34px;font-size:0.84rem;">
+            <select name="macro_id" aria-label="Mover para macrocategoria" class="field-input" style="min-height:34px;font-size:0.84rem;">
+              <option value="">Sem macro</option>
+              {% for opt in macro_groups %}
+              <option value="{{ opt.id }}" {% if ch.macro_id == opt.id %}selected{% endif %}>{{ opt.name }}</option>
+              {% endfor %}
+            </select>
+            <div style="display:flex;align-items:center;gap:0.2rem;">
+              <input name="target_pct" type="text" inputmode="decimal" value="{{ ch.target_pct_input }}" placeholder="%" aria-label="Meta % opcional" class="field-input tabular" style="min-height:34px;width:58px;text-align:right;font-size:0.82rem;">
+              <span class="text-muted" style="font-size:0.78rem;font-weight:700;">%</span>
+            </div>
+            <button type="submit" class="btn btn-rose btn-sm" style="min-height:34px;">Salvar</button>
+            <button type="button" class="btn btn-red-soft btn-sm" style="min-height:34px;" @click="delCat = !delCat">Excluir</button>
+          </form>
+
+          <div x-show="delCat" x-cloak class="delete-box" style="margin-top:0.4rem;">
+            {% if ch.all_entry_count > 0 %}
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;" x-data="{ moveTo: '' }">
+              <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Mover {{ ch.all_entry_count }} lançamento(s) para:</span>
+              <select x-model="moveTo" class="field-input" style="min-height:32px;font-size:0.8rem;width:auto;">
+                <option value="">Escolha destino...</option>
+                {% for dest in managed_categories %}
+                  {% if dest.id != ch.id %}
+                  <option value="{{ dest.name }}">{{ dest.name }}</option>
+                  {% endif %}
+                {% endfor %}
+              </select>
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="background:var(--red);color:#fff;"
+                :disabled="!moveTo"
+                @click="htmx.ajax('DELETE', '/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&move_to=' + encodeURIComponent(moveTo), { target: '#workspace', swap: 'innerHTML' })">
+                Excluir
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+            </div>
+            {% else %}
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Excluir "{{ ch.name }}"?</span>
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="background:var(--red);color:#fff;"
+                hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+                hx-params="none"
+                hx-target="#workspace"
+                hx-swap="innerHTML">Confirmar</button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+            </div>
+            {% endif %}
+          </div>
+        </li>
+        {% else %}
+        <li class="empty-zone" style="padding:0.7rem 0.9rem;">
+          <span>Nenhuma categoria agrupada aqui ainda. Use o seletor abaixo em "Sem macrocategoria" para mover para cá.</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# Categorias ainda sem macrocategoria #}
+  <div class="ungrouped-card">
+    <div class="ungrouped-head">
+      <div>
+        <h3 class="ungrouped-title">Categorias sem macrocategoria</h3>
+        <p class="ungrouped-sub">
+          {% if has_any_macro %}
+            Escolha uma macrocategoria no seletor ao lado de cada item para agrupar.
+          {% else %}
+            Crie sua primeira macrocategoria acima para começar a agrupar estas categorias.
+          {% endif %}
+        </p>
+      </div>
+      <span class="owner-chip tabular">{{ ungrouped_categories|length }} categoria(s)</span>
+    </div>
+
+    {% if ungrouped_categories %}
+    <ul class="catmgr-list is-grid">
+      {% for ch in ungrouped_categories %}
+      <li class="catmgr-row is-card-item" x-data="{ editCat: false, delCat: false }">
+        <div class="catmgr-row-top">
+          <div style="min-width:0;flex:1;">
+            <span class="catmgr-row-name">{{ ch.name }}</span>
+            <span class="catmgr-row-meta tabular">
+              {{ ch.month_total|brl }} neste mês{% if total_income > 0 %} ({{ ch.month_pct_income|pct }}){% endif %}
+              {% if ch.target_pct > 0 %} · meta {{ ch.target_pct|pct }}{% endif %}
+            </span>
+          </div>
+          {% if has_any_macro %}
+          <form
+            hx-post="/categories/{{ ch.id }}"
+            hx-target="#workspace"
+            hx-swap="innerHTML"
+            style="display:flex;align-items:center;gap:0.3rem;">
+            <input type="hidden" name="name" value="{{ ch.name }}">
+            <input type="hidden" name="target_pct" value="{{ ch.target_pct_input }}">
+            <input type="hidden" name="month" value="{{ month }}">
+            <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+            <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <select
+              name="macro_id"
+              aria-label="Agrupar {{ ch.name }} em"
+              class="field-input"
+              style="min-height:32px;font-size:0.78rem;padding:0.2rem 0.45rem;width:auto;max-width:140px;"
+              onchange="this.form.requestSubmit()">
+              <option value="">Agrupar em...</option>
+              {% for opt in macro_groups %}
+              <option value="{{ opt.id }}">{{ opt.name }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          {% endif %}
+          <button
+            type="button"
+            class="btn-icon"
+            @click="editCat = !editCat"
+            aria-label="Editar categoria {{ ch.name }}"
+            title="Editar categoria">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <form
+          x-show="editCat"
+          x-cloak
+          class="catmgr-inline-edit"
+          hx-post="/categories/{{ ch.id }}"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          <input type="hidden" name="month" value="{{ month }}">
+          <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+          <input type="hidden" name="selected_day" value="{{ selected_day }}">
+          <input name="name" type="text" maxlength="40" value="{{ ch.name }}" required aria-label="Nome" class="field-input" style="min-height:34px;font-size:0.84rem;">
+          <select name="macro_id" aria-label="Macrocategoria" class="field-input" style="min-height:34px;font-size:0.84rem;">
+            <option value="">Sem macro</option>
+            {% for opt in macro_groups %}
+            <option value="{{ opt.id }}">{{ opt.name }}</option>
+            {% endfor %}
+          </select>
+          <div style="display:flex;align-items:center;gap:0.2rem;">
+            <input name="target_pct" type="text" inputmode="decimal" value="{{ ch.target_pct_input }}" placeholder="%" aria-label="Meta % opcional" class="field-input tabular" style="min-height:34px;width:58px;text-align:right;font-size:0.82rem;">
+            <span class="text-muted" style="font-size:0.78rem;font-weight:700;">%</span>
+          </div>
+          <button type="submit" class="btn btn-rose btn-sm" style="min-height:34px;">Salvar</button>
+          <button type="button" class="btn btn-red-soft btn-sm" style="min-height:34px;" @click="delCat = !delCat">Excluir</button>
+        </form>
+
+        <div x-show="delCat" x-cloak class="delete-box" style="margin-top:0.4rem;">
+          {% if ch.all_entry_count > 0 %}
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;" x-data="{ moveTo: '' }">
+            <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Mover {{ ch.all_entry_count }} lançamento(s) para:</span>
+            <select x-model="moveTo" class="field-input" style="min-height:32px;font-size:0.8rem;width:auto;">
+              <option value="">Escolha destino...</option>
+              {% for dest in managed_categories %}
+                {% if dest.id != ch.id %}
+                <option value="{{ dest.name }}">{{ dest.name }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+            <button
+              type="button"
+              class="btn btn-sm"
+              style="background:var(--red);color:#fff;"
+              :disabled="!moveTo"
+              @click="htmx.ajax('DELETE', '/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&move_to=' + encodeURIComponent(moveTo), { target: '#workspace', swap: 'innerHTML' })">
+              Excluir
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+          </div>
+          {% else %}
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+            <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Excluir "{{ ch.name }}"?</span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              style="background:var(--red);color:#fff;"
+              hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+              hx-params="none"
+              hx-target="#workspace"
+              hx-swap="innerHTML">Confirmar</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+          </div>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-zone" style="padding:0.8rem 1rem;">
+      <span>Todas as categorias estão organizadas dentro das suas macrocategorias.</span>
+    </div>
+    {% endif %}
+  </div>
+</div>

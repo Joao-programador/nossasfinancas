@@ -288,6 +288,9 @@ def build_workspace_context(
         raw_goals = db.fetch_goals_for_month(conn, month)
         category_budgets = db.fetch_category_budgets(conn)
         raw_notes = db.fetch_notes(conn)
+        raw_macros = db.fetch_macros(conn)
+        raw_categories = db.fetch_categories(conn)
+        entry_counts_all = db.count_all_entries_by_category(conn)
 
     notes_items = []
     for n in raw_notes:
@@ -364,6 +367,9 @@ def build_workspace_context(
             cat_map[cat_name] = []
             seen_lower.add(cat_name.lower())
 
+    # Mapeamento de macrocategoria por nome de categoria (case-insensitive)
+    cat_meta_lookup = {c["name"].strip().lower(): c for c in raw_categories}
+
     flow_ref = max(total_income, total_expenses, 1.0)
     expense_categories: list[dict[str, Any]] = []
     for cat_name, items in cat_map.items():
@@ -406,10 +412,13 @@ def build_workspace_context(
             else:
                 budget_status = "ok"
 
+        meta = cat_meta_lookup.get(cat_name.lower())
         expense_categories.append(
             {
                 "name": cat_name,
                 "slug": re.sub(r"[^a-z0-9]+", "-", cat_name.lower()).strip("-") or "cat",
+                "macro_name": meta.get("macro_name") if meta else None,
+                "macro_color": meta.get("macro_color") if meta else None,
                 "total": cat_total,
                 "pct_income": pct_income,
                 "pct_expenses": pct_expenses,
@@ -530,6 +539,94 @@ def build_workspace_context(
     budgets_total_amount = round(total_income * budgets_total_pct / 100.0, 2) if total_income > 0 else 0.0
     has_any_budget = budgets_total_pct > 0
 
+    # Macrocategorias e categorias gerenciaveis
+    cat_month_totals: dict[str, float] = defaultdict(float)
+    cat_month_counts: dict[str, int] = defaultdict(int)
+    for item in expenses:
+        key = item["category"].strip().lower()
+        cat_month_totals[key] += float(item["amount"])
+        cat_month_counts[key] += 1
+
+    managed_categories: list[dict[str, Any]] = []
+    for c in raw_categories:
+        ckey = c["name"].strip().lower()
+        m_total = round(cat_month_totals.get(ckey, 0.0), 2)
+        m_pct = (m_total / total_income * 100.0) if total_income > 0 else 0.0
+        t_pct = float(c["target_pct"] or 0.0)
+        t_amt = round(total_income * t_pct / 100.0, 2) if (t_pct > 0 and total_income > 0) else 0.0
+        managed_categories.append(
+            {
+                **c,
+                "target_pct": t_pct,
+                "target_pct_input": _fmt_pct_input(t_pct),
+                "target_amount": t_amt,
+                "month_total": m_total,
+                "month_pct_income": m_pct,
+                "month_entry_count": cat_month_counts.get(ckey, 0),
+                "all_entry_count": entry_counts_all.get(ckey, 0),
+            }
+        )
+
+    by_macro: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    ungrouped_categories: list[dict[str, Any]] = []
+    for mc in managed_categories:
+        if mc["macro_id"] is not None:
+            by_macro[int(mc["macro_id"])].append(mc)
+        else:
+            ungrouped_categories.append(mc)
+
+    macro_groups: list[dict[str, Any]] = []
+    for m in raw_macros:
+        mid = int(m["id"])
+        children = by_macro.get(mid, [])
+        children_total = round(sum(ch["month_total"] for ch in children), 2)
+        children_target_sum = round(sum(ch["target_pct"] for ch in children), 1)
+        actual_total = round(children_total + (goals_monthly_total if m["includes_goals"] else 0.0), 2)
+        actual_pct_income = (actual_total / total_income * 100.0) if total_income > 0 else 0.0
+        t_pct = float(m["target_pct"] or 0.0)
+        t_amt = round(total_income * t_pct / 100.0, 2) if (t_pct > 0 and total_income > 0) else 0.0
+        diff_amt = round(t_amt - actual_total, 2)
+        if t_pct <= 0:
+            status = "none"
+            bar_fill = min(100.0, actual_pct_income)
+            marker = None
+        elif total_income <= 0:
+            status = "no_income"
+            bar_fill = 0.0
+            marker = 100.0
+        else:
+            scale_max = max(t_pct, actual_pct_income, 1.0)
+            bar_fill = min(100.0, actual_pct_income / scale_max * 100.0)
+            marker = min(100.0, t_pct / scale_max * 100.0)
+            if actual_total > t_amt + 0.004:
+                status = "over"
+            elif t_amt > 0 and actual_total >= t_amt * 0.9:
+                status = "near"
+            else:
+                status = "ok"
+        macro_groups.append(
+            {
+                **m,
+                "target_pct": t_pct,
+                "target_pct_input": _fmt_pct_input(t_pct),
+                "target_amount": t_amt,
+                "actual_total": actual_total,
+                "actual_pct_income": actual_pct_income,
+                "diff_amount": diff_amt,
+                "status": status,
+                "bar_fill_pct": bar_fill,
+                "target_marker_pct": marker,
+                "children": children,
+                "children_count": len(children),
+                "children_target_sum": children_target_sum,
+                "children_over_macro": (t_pct > 0 and children_target_sum > t_pct + 0.05),
+            }
+        )
+
+    macros_total_target_pct = round(sum(mg["target_pct"] for mg in macro_groups), 1)
+    macros_remaining_pct = round(100.0 - macros_total_target_pct, 1)
+    macros_total_target_amount = round(total_income * macros_total_target_pct / 100.0, 2) if total_income > 0 else 0.0
+
     weeks, by_day, insights = build_calendar_data(month, entries, filter_mode)
     selected_date_obj = date(year, mon, selected_day)
     selected_day_items = by_day.get(selected_day, [])
@@ -634,6 +731,15 @@ def build_workspace_context(
         "notes_done_count": notes_done_count,
         "notes_saved_msg": "",
         "notes_error": "",
+        "macro_groups": macro_groups,
+        "managed_categories": managed_categories,
+        "ungrouped_categories": ungrouped_categories,
+        "has_any_macro": bool(macro_groups),
+        "macros_total_target_pct": macros_total_target_pct,
+        "macros_remaining_pct": macros_remaining_pct,
+        "macros_total_target_amount": macros_total_target_amount,
+        "cat_error": "",
+        "cat_notice": "",
         "p1_flow_width": stroke_weight(p1_income_total, income_ref, 3.0, 20.0),
         "p2_flow_width": stroke_weight(p2_income_total, income_ref, 3.0, 20.0),
         "couple_inc_flow_width": stroke_weight(couple_income_total, income_ref, 2.5, 16.0),
@@ -1726,3 +1832,185 @@ def save_free_notes_route(
         "partials/notes_section.html",
         _notes_context(saved_msg="Rascunho salvo!"),
     )
+
+
+# =====================================================
+# ROTAS DE MACROCATEGORIAS E CATEGORIAS
+# =====================================================
+@app.post("/macros", response_class=HTMLResponse)
+def create_macro_route(
+    request: Request,
+    name: str = Form(""),
+    target_pct: str = Form("0"),
+    color_key: str = Form("rose"),
+    includes_goals: str | None = Form(None),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    clean_name = name.strip()[:40]
+    clean_color = color_key if color_key in ("green", "rose", "red") else "rose"
+    inc_goals = includes_goals in ("1", "true", "on", "yes")
+    parsed_pct = _parse_pct(target_pct)
+    err = ""
+    if not clean_name:
+        err = "Informe um nome para a macrocategoria."
+    elif parsed_pct is None:
+        err = "Use um percentual entre 0 e 100."
+    else:
+        try:
+            db.create_macro(clean_name, parsed_pct, clean_color, inc_goals)
+        except Exception:
+            err = f"Já existe uma macrocategoria chamada '{clean_name}'."
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx["cat_error"] = err
+    ctx["cat_notice"] = "" if err else f"Macrocategoria '{clean_name}' criada."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@app.post("/macros/{macro_id}", response_class=HTMLResponse)
+def update_macro_route(
+    request: Request,
+    macro_id: int,
+    name: str = Form(""),
+    target_pct: str = Form("0"),
+    color_key: str = Form("rose"),
+    includes_goals: str | None = Form(None),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    clean_name = name.strip()[:40]
+    clean_color = color_key if color_key in ("green", "rose", "red") else "rose"
+    inc_goals = includes_goals in ("1", "true", "on", "yes")
+    parsed_pct = _parse_pct(target_pct)
+    err = ""
+    if not clean_name:
+        err = "O nome da macrocategoria não pode ficar vazio."
+    elif parsed_pct is None:
+        err = "Use um percentual entre 0 e 100."
+    else:
+        try:
+            ok = db.update_macro(
+                macro_id,
+                name=clean_name,
+                target_pct=parsed_pct,
+                color_key=clean_color,
+                includes_goals=inc_goals,
+            )
+            if not ok:
+                err = "Macrocategoria não encontrada."
+        except Exception:
+            err = f"Já existe outra macrocategoria chamada '{clean_name}'."
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx["cat_error"] = err
+    ctx["cat_notice"] = "" if err else f"Macrocategoria '{clean_name}' atualizada."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@app.delete("/macros/{macro_id}", response_class=HTMLResponse)
+def delete_macro_route(
+    request: Request,
+    macro_id: int,
+    month: str = Query(""),
+    filter: str = Query("all"),
+    day: int | None = Query(None),
+) -> HTMLResponse:
+    db.delete_macro(macro_id)
+    ctx = build_workspace_context(valid_month(month), filter, day)
+    ctx["cat_notice"] = "Macrocategoria excluída. As categorias dela foram movidas para Sem macrocategoria."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@app.post("/categories", response_class=HTMLResponse)
+def create_category_route(
+    request: Request,
+    name: str = Form(""),
+    macro_id: str = Form(""),
+    target_pct: str = Form("0"),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    clean_name = name.strip()[:40]
+    parsed_pct = _parse_pct(target_pct)
+    parsed_macro: int | None = int(macro_id) if macro_id.strip().isdigit() else None
+    err = ""
+    if not clean_name:
+        err = "Informe um nome para a categoria."
+    elif parsed_pct is None:
+        err = "Use um percentual entre 0 e 100."
+    else:
+        try:
+            db.create_category(clean_name, parsed_macro, parsed_pct)
+        except Exception:
+            err = f"Já existe uma categoria chamada '{clean_name}'."
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx["cat_error"] = err
+    ctx["cat_notice"] = "" if err else f"Categoria '{clean_name}' criada."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@app.post("/categories/{cat_id}", response_class=HTMLResponse)
+def update_category_route(
+    request: Request,
+    cat_id: int,
+    name: str = Form(""),
+    macro_id: str = Form(""),
+    target_pct: str = Form("0"),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    clean_name = name.strip()[:40]
+    parsed_pct = _parse_pct(target_pct)
+    parsed_macro: int | None = int(macro_id) if macro_id.strip().isdigit() else None
+    err = ""
+    if not clean_name:
+        err = "O nome da categoria não pode ficar vazio."
+    elif parsed_pct is None:
+        err = "Use um percentual entre 0 e 100."
+    else:
+        try:
+            ok = db.update_category(
+                cat_id,
+                name=clean_name,
+                macro_id=parsed_macro,
+                target_pct=parsed_pct,
+            )
+            if not ok:
+                err = "Categoria não encontrada."
+        except Exception:
+            err = f"Já existe outra categoria chamada '{clean_name}'."
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx["cat_error"] = err
+    ctx["cat_notice"] = "" if err else f"Categoria '{clean_name}' salva."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@app.delete("/categories/{cat_id}", response_class=HTMLResponse)
+def delete_category_route(
+    request: Request,
+    cat_id: int,
+    move_to: str = Query(""),
+    month: str = Query(""),
+    filter: str = Query("all"),
+    day: int | None = Query(None),
+) -> HTMLResponse:
+    ok, blocking_count = db.delete_category(cat_id, move_to_name=move_to or None)
+    ctx = build_workspace_context(valid_month(month), filter, day)
+    if not ok:
+        if blocking_count > 0:
+            ctx["cat_error"] = (
+                f"Esta categoria tem {blocking_count} lançamento(s). "
+                "Escolha uma categoria de destino antes de excluir."
+            )
+        else:
+            ctx["cat_error"] = "Não foi possível excluir a categoria."
+    else:
+        ctx["cat_notice"] = "Categoria excluída."
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
