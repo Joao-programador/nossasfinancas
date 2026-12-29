@@ -15,6 +15,7 @@ from routers import (
     budgets,
     categories,
     closures,
+    customize,
     entries,
     goals,
     notes,
@@ -50,3 +51,4 @@ app.include_router(undo.router)
 app.include_router(settlements.router)
 app.include_router(closures.router)
 app.include_router(quick_add.router)
+app.include_router(customize.router)

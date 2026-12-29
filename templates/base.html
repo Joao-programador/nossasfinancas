@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-paper="{{ paper_style|default('dots') }}" data-accent="{{ accent_palette|default('cherry') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Caderninho local da vida a dois: finanças, compras, casa, planos e agenda em um só lugar.">
   <meta name="theme-color" content="#faf0ec">
   <link rel="manifest" href="/static/manifest.webmanifest?v={{ asset_version }}">
-  <title>Nossas Finanças | Nosso Caderninho</title>
+  <title>Nossas Finanças | {{ (labels or {}).get('app_title', 'Nosso Caderninho') }}</title>
   <script>
     (function () {
       try {

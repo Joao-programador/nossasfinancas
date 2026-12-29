@@ -9,6 +9,7 @@ from typing import Any
 
 from core import config
 from core.config import MONTH_NAMES, WEEKDAYS_FULL, WEEKDAYS_SHORT
+from core.customization import build_customization_context
 from repositories.categories import (
     count_all_entries_by_category,
     fetch_categories,
@@ -699,6 +700,7 @@ def build_workspace_context(
         history = build_history_series(month, history_months, conn=conn)
 
     notes_ctx = build_notes_context(month=month, settings=settings, raw_notes=raw_notes)
+    cust_ctx = build_customization_context(settings)
 
     for item in entries:
         item["owner_label"] = owner_label(item["owner"], settings)
@@ -1217,6 +1219,7 @@ def build_workspace_context(
         "show_month_nav": True,
         "enabled_modules": parse_enabled_modules(settings.get("enabled_modules_json")),
         "alerts_count": count_active_alerts(month),
+        **cust_ctx,
         "history_months": history_months,
         "unassigned_paid_shared_count": unassigned_paid_shared_count,
         "global_notice": "",

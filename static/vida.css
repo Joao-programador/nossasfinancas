@@ -1151,3 +1151,177 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* =====================================================
+   TEXTURAS DE PAPEL E PALETAS PERSONALIZAVEIS (WCAG AA)
+   ===================================================== */
+html[data-paper="plain"] body {
+  background-image: none;
+}
+
+html[data-paper="lined"] body {
+  background-image:
+    repeating-linear-gradient(
+      transparent,
+      transparent 29px,
+      rgba(174, 35, 53, 0.08) 30px
+    ),
+    radial-gradient(640px 440px at 8% 4%, rgba(246, 200, 217, 0.42), transparent 72%),
+    radial-gradient(680px 520px at 92% 86%, rgba(206, 234, 219, 0.42), transparent 72%);
+  background-size: auto, auto, auto;
+}
+
+html[data-accent="matcha"] {
+  --rose: #1e6b4f;
+  --rose-hover: #15513b;
+  --rose-dark: #15513b;
+  --rose-tint: #e7f4ee;
+  --rose-border: #a2d0bc;
+  --rose-flow: #2b8a65;
+}
+
+html[data-accent="peony"] {
+  --rose: #a52d6a;
+  --rose-hover: #852254;
+  --rose-dark: #852254;
+  --rose-tint: #faeaf2;
+  --rose-border: #e3b2cb;
+  --rose-flow: #c6538d;
+}
+
+html[data-accent="warm"] {
+  --rose: #a1412b;
+  --rose-hover: #823220;
+  --rose-dark: #823220;
+  --rose-tint: #faede9;
+  --rose-border: #e3bfb5;
+  --rose-flow: #c4624b;
+}
+
+/* Tema noturno opcional: Caderno a Luz de Abajur (WCAG AA) */
+html[data-theme="lamp"] {
+  --bg-canvas: #1d1417;
+  --surface: #281c20;
+  --surface-soft: #322328;
+  --surface-tint: #3e2c32;
+  --border: #4f3940;
+  --border-strong: #87656d;
+  --ink: #f8eeec;
+  --ink-muted: #cbb7bc;
+  --rose: #e36c95;
+  --rose-hover: #ea85a8;
+  --rose-dark: #f29ab8;
+  --rose-tint: #3f222d;
+  --rose-border: #6f3b4f;
+  --rose-flow: #e36c95;
+  --green: #4fb388;
+  --green-hover: #67c49b;
+  --green-dark: #7ed4ae;
+  --green-tint: #1d352c;
+  --green-border: #326350;
+  --green-flow: #4fb388;
+  --red: #e56272;
+  --red-hover: #ee7d8a;
+  --red-dark: #f495a1;
+  --red-tint: #402026;
+  --red-border: #723640;
+  --red-flow: #e56272;
+  --amber: #e2a253;
+  --amber-dark: #f2c07e;
+  --amber-tint: #3a2b1b;
+  --amber-border: #6e4e2a;
+}
+
+html[data-theme="lamp"] body {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(rgba(242, 154, 184, 0.08) 1.05px, transparent 1.15px);
+  background-size: 26px 26px;
+}
+
+html[data-theme="lamp"] .topbar,
+html[data-theme="lamp"] .app-topbar {
+  background: rgba(29, 20, 23, 0.96);
+  border-bottom-color: var(--border);
+}
+
+html[data-theme="lamp"] .paper-branch {
+  opacity: 0.14;
+}
+
+html[data-theme="lamp"] .notes-textarea {
+  background-color: #23181c;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 29px,
+    rgba(242, 154, 184, 0.12) 30px
+  );
+}
+
+html[data-theme="lamp"] .node-foot,
+html[data-theme="lamp"] .day-panel-foot,
+html[data-theme="lamp"] .cat-inline-budget,
+html[data-theme="lamp"] .macro-edit-panel,
+html[data-theme="lamp"] .budget-edit-row {
+  background: #2f2126;
+  border-color: var(--border);
+}
+
+html[data-theme="lamp"] .cal-cell.is-outside {
+  background: #22171b;
+  color: #ad979d;
+}
+
+html[data-theme="lamp"] .btn-rose,
+html[data-theme="lamp"] .btn-green {
+  color: #1d1417;
+}
+html[data-theme="lamp"] .filter-btn.is-active,
+html[data-theme="lamp"] .cal-cell.is-today .cal-day-num {
+  color: #1d1417;
+}
+
+/* Modo compacto de densidade */
+body.density-compact .node-row { padding: 0.42rem 0.72rem; }
+body.density-compact .cat-summary { padding: 0.52rem 0.78rem; }
+body.density-compact .cal-cell { min-height: 64px; padding: 0.28rem 0.34rem; }
+body.density-compact .grocery-row { min-height: 44px; padding-block: 0.35rem; }
+
+/* Impressao limpa */
+@media print {
+  .topbar,
+  .app-topbar,
+  .mobile-bar,
+  .app-mobile-bar,
+  .more-sheet,
+  .paper-art,
+  .side-drawer,
+  .side-drawer-backdrop,
+  .toast-stack,
+  .htmx-status,
+  .skip-link,
+  .app-footer button,
+  .inline-add-btn,
+  .btn,
+  form {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0 !important;
+  }
+  .page-shell {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+  details.cat-node > .cat-body {
+    display: block !important;
+  }
+  .flow-svg-slot {
+    display: none !important;
+  }
+  .canvas-stage {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.75rem !important;
+  }
+}

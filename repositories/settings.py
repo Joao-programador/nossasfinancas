@@ -54,6 +54,10 @@ _SETTINGS_V3_DEFAULTS: dict[str, Any] = {
     "pin_salt": "",
     "pin_timeout_min": 0,
     "last_auto_backup_date": "",
+    "custom_labels_json": "{}",
+    "custom_lists_json": "{}",
+    "paper_style": "dots",
+    "accent_palette": "cherry",
 }
 
 
@@ -178,6 +182,10 @@ def update_extended_settings(
     emergency_target_months: int | None = None,
     cash_safety_floor: float | None = None,
     fun_money_pct: float | None = None,
+    custom_labels_json: str | None = None,
+    custom_lists_json: str | None = None,
+    paper_style: str | None = None,
+    accent_palette: str | None = None,
 ) -> dict[str, Any]:
     sets: list[str] = []
     params: list[Any] = []
@@ -210,6 +218,18 @@ def update_extended_settings(
     if fun_money_pct is not None:
         sets.append("fun_money_pct = ?")
         params.append(max(0.0, min(50.0, float(fun_money_pct))))
+    if custom_labels_json is not None:
+        sets.append("custom_labels_json = ?")
+        params.append(custom_labels_json)
+    if custom_lists_json is not None:
+        sets.append("custom_lists_json = ?")
+        params.append(custom_lists_json)
+    if paper_style in ("dots", "lined", "plain"):
+        sets.append("paper_style = ?")
+        params.append(paper_style)
+    if accent_palette in ("cherry", "matcha", "peony", "warm"):
+        sets.append("accent_palette = ?")
+        params.append(accent_palette)
 
     with db_session() as conn:
         if sets:

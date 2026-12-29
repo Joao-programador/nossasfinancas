@@ -1,0 +1,131 @@
+<div x-data="{ tab: 'identidade' }">
+  <div class="dialog-head">
+    <h2 id="dialog-title" class="dialog-title">Personalizar caderninho</h2>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div style="padding:0.65rem 1.2rem 0;border-bottom:1px solid var(--border);display:flex;gap:0.35rem;flex-wrap:wrap;">
+    <button type="button" class="filter-btn" :class="tab === 'identidade' ? 'is-active' : ''" @click="tab = 'identidade'">Identidade e Papel</button>
+    <button type="button" class="filter-btn" :class="tab === 'abas' ? 'is-active' : ''" @click="tab = 'abas'">Abas e Seções</button>
+    <button type="button" class="filter-btn" :class="tab === 'listas' ? 'is-active' : ''" @click="tab = 'listas'">Listas Editáveis</button>
+  </div>
+
+  <form class="dialog-body" hx-post="/customize" hx-swap="none">
+    <div x-show="tab === 'identidade'" style="display:flex;flex-direction:column;gap:0.8rem;">
+      <div class="field">
+        <label class="field-label" for="cust-app-title">Título do caderninho</label>
+        <input id="cust-app-title" name="lbl_app_title" type="text" maxlength="60" value="{{ labels.app_title }}" class="field-input">
+      </div>
+      <div class="field">
+        <label class="field-label" for="cust-app-sub">Frase manuscrita (subtítulo)</label>
+        <input id="cust-app-sub" name="lbl_app_subtitle" type="text" maxlength="60" value="{{ labels.app_subtitle }}" class="field-input">
+      </div>
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="cust-p1">Nome da pessoa 1</label>
+          <input id="cust-p1" name="partner1_name" type="text" maxlength="28" value="{{ settings.partner1_name }}" class="field-input">
+        </div>
+        <div class="field">
+          <label class="field-label" for="cust-p2">Nome da pessoa 2</label>
+          <input id="cust-p2" name="partner2_name" type="text" maxlength="28" value="{{ settings.partner2_name }}" class="field-input">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="cust-couple-lbl">Rótulo para itens dos dois</label>
+        <input id="cust-couple-lbl" name="lbl_couple_label" type="text" maxlength="30" value="{{ labels.couple_label }}" class="field-input">
+      </div>
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="cust-paper">Textura do papel</label>
+          <select id="cust-paper" name="paper_style" class="field-input">
+            <option value="dots" {% if paper_style == 'dots' %}selected{% endif %}>Pontilhado (bullet journal)</option>
+            <option value="lined" {% if paper_style == 'lined' %}selected{% endif %}>Pautado (linhas suaves)</option>
+            <option value="plain" {% if paper_style == 'plain' %}selected{% endif %}>Liso (minimalista)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="cust-accent">Paleta principal</label>
+          <select id="cust-accent" name="accent_palette" class="field-input">
+            <option value="cherry" {% if accent_palette == 'cherry' %}selected{% endif %}>Cerejas (rosa e matcha)</option>
+            <option value="matcha" {% if accent_palette == 'matcha' %}selected{% endif %}>Matcha (verde botânico)</option>
+            <option value="peony" {% if accent_palette == 'peony' %}selected{% endif %}>Peônia (floral quente)</option>
+            <option value="warm" {% if accent_palette == 'warm' %}selected{% endif %}>Terracota suave</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div x-show="tab === 'abas'" x-cloak style="display:flex;flex-direction:column;gap:0.75rem;max-height:52vh;overflow-y:auto;padding-right:0.2rem;">
+      <p class="field-hint">Renomeie qualquer divisória, seção ou tipo de anotação do jeito que vocês falam em casa.</p>
+      <div class="field-grid-2">
+        {% for key, label_pt in [
+          ('tab_today', 'Aba 1 (Hoje)'),
+          ('tab_financas', 'Aba 2 (Finanças)'),
+          ('tab_compras', 'Aba 3 (Compras)'),
+          ('tab_casa', 'Aba 4 (Casa)'),
+          ('tab_planos', 'Aba 5 (Planos)'),
+          ('tab_agenda', 'Aba 6 (Agenda)'),
+          ('sec_canvas', 'Seção Canvas'),
+          ('sec_pocket', 'Seção Sobra no Bolso'),
+          ('sec_categories', 'Seção Categorias'),
+          ('sec_goals', 'Seção Objetivos'),
+          ('sec_notes', 'Seção Caderno'),
+          ('sec_fridge', 'Card Mural da Geladeira'),
+          ('sec_week', 'Card Próximos 7 dias'),
+          ('sec_fun_money', 'Rótulo Mesada sem culpa'),
+          ('note_cut', 'Tag Cortar'),
+          ('note_adjust', 'Tag Revisar'),
+          ('note_idea', 'Tag Ideia'),
+          ('note_wish', 'Tag Desejo')
+        ] %}
+        <div class="field">
+          <label class="field-label" for="cust-{{ key }}">{{ label_pt }}</label>
+          <input id="cust-{{ key }}" name="lbl_{{ key }}" type="text" maxlength="60" value="{{ labels[key] }}" class="field-input" style="min-height:36px;font-size:0.86rem;">
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div x-show="tab === 'listas'" x-cloak style="display:flex;flex-direction:column;gap:0.75rem;max-height:52vh;overflow-y:auto;padding-right:0.2rem;">
+      <p class="field-hint">Um item por linha (ou separado por vírgula). Essas opções aparecem nos seletores de Compras, Casa e Planos.</p>
+      <div class="field">
+        <label class="field-label" for="list-aisles">Corredores do mercado</label>
+        <textarea id="list-aisles" name="list_aisles" rows="3" class="field-input">{{ custom_lists.aisles|join('\n') }}</textarea>
+      </div>
+      <div class="field">
+        <label class="field-label" for="list-rooms">Cômodos e espaços da casa</label>
+        <textarea id="list-rooms" name="list_rooms" rows="3" class="field-input">{{ custom_lists.rooms|join('\n') }}</textarea>
+      </div>
+      <div class="field">
+        <label class="field-label" for="list-shopping">Grupos de "Precisamos Comprar"</label>
+        <textarea id="list-shopping" name="list_shopping_groups" rows="3" class="field-input">{{ custom_lists.shopping_groups|join('\n') }}</textarea>
+      </div>
+      <div class="field">
+        <label class="field-label" for="list-providers">Especialidades de prestadores</label>
+        <textarea id="list-providers" name="list_provider_specialties" rows="3" class="field-input">{{ custom_lists.provider_specialties|join('\n') }}</textarea>
+      </div>
+      <div class="field">
+        <label class="field-label" for="list-media">Tipos da Estante a Dois</label>
+        <textarea id="list-media" name="list_media_kinds" rows="2" class="field-input">{{ custom_lists.media_kinds|join('\n') }}</textarea>
+      </div>
+    </div>
+
+    <div class="dialog-actions">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="margin-right:auto;"
+        hx-post="/customize/reset"
+        hx-swap="none">
+        Restaurar padrões
+      </button>
+      <button type="button" class="btn btn-ghost" onclick="closeAppDialog()">Cancelar</button>
+      <button type="submit" class="btn btn-rose">Salvar personalização</button>
+    </div>
+  </form>
+</div>

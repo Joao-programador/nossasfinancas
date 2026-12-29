@@ -6,13 +6,59 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
 from core import config
-from services.formatting import format_brl, format_brl_compact, format_pct
+from core.customization import DEFAULT_LABELS, DEFAULT_LISTS, build_customization_context
+from repositories.connection import db_session
+from repositories.settings import get_settings, parse_enabled_modules
+from services.alerts import count_active_alerts
+from services.formatting import (
+    current_month_str,
+    format_brl,
+    format_brl_compact,
+    format_pct,
+    month_label,
+    month_label_short,
+    shift_month,
+)
 
 templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
 templates.env.filters["brl"] = format_brl
 templates.env.filters["brl_compact"] = format_brl_compact
 templates.env.filters["pct"] = format_pct
 templates.env.globals["asset_version"] = config.ASSET_VERSION
+templates.env.globals["default_labels"] = DEFAULT_LABELS
+templates.env.globals["default_lists"] = DEFAULT_LISTS
+
+
+def build_shell_context(active_tab: str, month: str | None = None, *, show_month_nav: bool | None = None) -> dict:
+    cur_m = current_month_str()
+    target_m = month or cur_m
+    with db_session() as conn:
+        st = get_settings(conn)
+    cust = build_customization_context(st)
+    eff_show_nav = (active_tab in ("financas", "agenda")) if show_month_nav is None else show_month_nav
+    return {
+        "active_tab": active_tab,
+        "show_month_nav": eff_show_nav,
+        "month": target_m,
+        "month_label": month_label(target_m),
+        "month_label_short": month_label_short(target_m),
+        "prev_month": shift_month(target_m, -1),
+        "next_month": shift_month(target_m, 1),
+        "current_month": cur_m,
+        "is_current_month": target_m == cur_m,
+        "filter_mode": "all",
+        "macro_filter": "",
+        "status_filter": "all",
+        "search_q": "",
+        "history_months": 6,
+        "selected_day": 1,
+        "settings": st,
+        "enabled_modules": parse_enabled_modules(st.get("enabled_modules_json")),
+        "alerts_count": count_active_alerts(target_m),
+        "db_filename": config.DB_PATH.name,
+        "db_in_onedrive": config.is_onedrive_path(),
+        **cust,
+    }
 
 
 def parse_history_months(raw: str | int | None) -> int:

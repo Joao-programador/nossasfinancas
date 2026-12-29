@@ -57,8 +57,8 @@
     <div class="section-head">
       <div>
         <div style="display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap;">
-          <h2 id="canvas-heading" class="section-title">Canvas de fluxo do mês</h2>
-          <p class="notebook-note">a gente organiza juntinho, um mês de cada vez</p>
+          <h2 id="canvas-heading" class="section-title">{{ (labels or {}).get('sec_canvas', 'Canvas de fluxo do mês') }}</h2>
+          <p class="notebook-note">{{ (labels or {}).get('app_subtitle', 'a gente organiza juntinho, um mês de cada vez') }}</p>
         </div>
         <p class="section-subtitle">
           {% if has_any_entry or has_any_goal %}
@@ -738,7 +738,7 @@
     <div id="sobra-individual" class="pocket-section" aria-labelledby="pocket-heading">
       <div class="pocket-head">
         <div>
-          <h3 id="pocket-heading" class="pocket-title">Quanto sobra no bolso de cada um?</h3>
+          <h3 id="pocket-heading" class="pocket-title">{{ (labels or {}).get('sec_pocket', 'Quanto sobra no bolso de cada um?') }}</h3>
           <p class="pocket-sub">Conta direta passo a passo: o que entra menos a parte das contas e dos objetivos em {{ month_label }}.</p>
         </div>
         <button
@@ -832,7 +832,7 @@
   <section id="categorias" class="section-block cats-divider" aria-labelledby="categories-heading">
     <div class="section-head">
       <div>
-        <h2 id="categories-heading" class="section-title">Categorias e macrocategorias</h2>
+        <h2 id="categories-heading" class="section-title">{{ (labels or {}).get('sec_categories', 'Categorias e macrocategorias') }}</h2>
         <p class="section-subtitle">Veja todas as categorias em um lugar só, reordene, renomeie, exclua com segurança e agrupe dentro de macrocategorias com meta % da renda.</p>
       </div>
     </div>
@@ -847,7 +847,7 @@
       <div style="display:flex;align-items:center;gap:0.7rem;">
         {{ cherry_icon(32, sway=true) }}
         <div>
-          <h2 id="goals-heading" class="section-title">Objetivos do casal</h2>
+          <h2 id="goals-heading" class="section-title">{{ (labels or {}).get('sec_goals', 'Objetivos do casal') }}</h2>
           <p class="section-subtitle">Defina a meta de cada sonho e ajuste direto aqui quanto vai para ela em {{ month_label }}.</p>
         </div>
       </div>
@@ -1058,7 +1058,7 @@
   <section id="notas" class="section-block notes-divider" aria-labelledby="notes-heading">
     <div class="section-head">
       <div>
-        <h2 id="notes-heading" class="section-title">Caderno de cortes e ideias</h2>
+        <h2 id="notes-heading" class="section-title">{{ (labels or {}).get('sec_notes', 'Caderno de cortes e ideias') }}</h2>
         <p class="section-subtitle">Espaço livre para anotar gastos que vocês querem cortar, editar ou transformar em lançamento/objetivo.</p>
       </div>
     </div>
@@ -1071,7 +1071,7 @@
   <section id="historico" class="section-block history-divider" aria-labelledby="history-heading">
     <div class="section-head">
       <div>
-        <h2 id="history-heading" class="section-title">Evolução mês a mês</h2>
+        <h2 id="history-heading" class="section-title">{{ (labels or {}).get('sec_history', 'Evolução mês a mês') }}</h2>
         <p class="section-subtitle">Acompanhe receitas, gastos e aportes em objetivos ao longo do tempo e compare com o mês anterior.</p>
       </div>
     </div>
