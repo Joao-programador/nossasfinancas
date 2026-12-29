@@ -19,6 +19,21 @@ def resolve_db_path() -> Path:
 DB_PATH: Path = resolve_db_path()
 
 
+def resolve_attachments_dir() -> Path:
+    env_dir = os.environ.get("FINANCAS_ATTACHMENTS_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    return (DB_PATH.parent / "attachments").resolve()
+
+
+ATTACHMENTS_DIR: Path = resolve_attachments_dir()
+ALLOW_LAN: bool = os.environ.get("FINANCAS_ALLOW_LAN", "").strip().lower() in ("1", "true", "yes")
+
+
+def get_db_filename() -> str:
+    return Path(DB_PATH).name
+
+
 def is_onedrive_path(path: Path | None = None) -> bool:
     target = str(path if path is not None else DB_PATH).lower()
     return "onedrive" in target
@@ -26,9 +41,18 @@ def is_onedrive_path(path: Path | None = None) -> bool:
 
 def compute_asset_version() -> str:
     hasher = hashlib.sha256()
-    for rel in ("app.css", "app.js", "vendor/fonts.css"):
-        fpath = STATIC_DIR / rel
-        if fpath.exists():
+    candidates = [
+        STATIC_DIR / "app.css",
+        STATIC_DIR / "app.js",
+        STATIC_DIR / "vida.css",
+        STATIC_DIR / "vendor" / "fonts.css",
+        STATIC_DIR / "manifest.webmanifest",
+    ]
+    vendor_dir = STATIC_DIR / "vendor"
+    if vendor_dir.exists():
+        candidates.extend(sorted(vendor_dir.glob("*.js")))
+    for fpath in candidates:
+        if fpath.exists() and fpath.is_file():
             hasher.update(fpath.read_bytes())
     return hasher.hexdigest()[:10]
 
@@ -98,5 +122,5 @@ WEEKDAYS_FULL = [
     "Domingo",
 ]
 
-LATEST_SCHEMA_VERSION = 2
+LATEST_SCHEMA_VERSION = 3
 BACKUP_KEEP_COUNT = 5

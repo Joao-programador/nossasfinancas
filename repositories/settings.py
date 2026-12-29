@@ -6,6 +6,27 @@ from typing import Any
 from repositories.connection import db_session
 
 
+_SETTINGS_V3_DEFAULTS: dict[str, Any] = {
+    "goals_target_pct": 0.0,
+    "free_notes": "",
+    "couple_income_policy": "separate",
+    "default_home_tab": "today",
+    "enabled_modules_json": (
+        '{"today":true,"financas":true,"compras":true,"casa":true,'
+        '"planos":true,"agenda":true,"cozinha":true,"pets":false,"patrimonio":true}'
+    ),
+    "p1_weekly_hours": 40.0,
+    "p2_weekly_hours": 40.0,
+    "emergency_target_months": 6,
+    "cash_safety_floor": 0.0,
+    "fun_money_pct": 0.0,
+    "pin_hash": "",
+    "pin_salt": "",
+    "pin_timeout_min": 0,
+    "last_auto_backup_date": "",
+}
+
+
 def get_settings(conn: sqlite3.Connection) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM settings WHERE id = 1").fetchone()
     if not row:
@@ -14,12 +35,14 @@ def get_settings(conn: sqlite3.Connection) -> dict[str, Any]:
             "partner2_name": "Namorada",
             "split_mode": "proportional",
             "custom_p1_pct": 50.0,
-            "goals_target_pct": 0.0,
-            "free_notes": "",
+            **_SETTINGS_V3_DEFAULTS,
         }
     data = dict(row)
-    data.setdefault("goals_target_pct", 0.0)
-    data.setdefault("free_notes", "")
+    for key, default_val in _SETTINGS_V3_DEFAULTS.items():
+        if data.get(key) is None:
+            data[key] = default_val
+        else:
+            data.setdefault(key, default_val)
     return data
 
 

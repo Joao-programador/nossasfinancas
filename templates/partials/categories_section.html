@@ -70,6 +70,10 @@
     <input type="hidden" name="month" value="{{ month }}">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="h" value="{{ history_months|default(6) }}">
     <div class="field" style="flex:2 1 180px;">
       <label class="field-label" for="new-macro-name">Nome da macrocategoria</label>
       <input id="new-macro-name" name="name" type="text" maxlength="40" required placeholder="Ex: Essenciais, Lazer, Futuro" class="field-input" style="min-height:40px;">
@@ -103,6 +107,10 @@
     <input type="hidden" name="month" value="{{ month }}">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="h" value="{{ history_months|default(6) }}">
     <div class="field" style="flex:2 1 180px;">
       <label class="field-label" for="new-cat-name">Nome da categoria</label>
       <input id="new-cat-name" name="name" type="text" maxlength="40" required placeholder="Ex: Pets, Farmácia, Delivery" class="field-input" style="min-height:40px;">
@@ -143,6 +151,10 @@
             <input type="hidden" name="month" value="{{ month }}">
             <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
             <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <input type="hidden" name="macro" value="{{ macro_filter }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="q" value="{{ search_q }}">
+            <input type="hidden" name="h" value="{{ history_months|default(6) }}">
             <button type="submit" class="btn-icon" aria-label="Mover {{ mg.name }} para cima" title="Subir ordem">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="18 15 12 9 6 15"></polyline>
@@ -156,6 +168,10 @@
             <input type="hidden" name="month" value="{{ month }}">
             <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
             <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <input type="hidden" name="macro" value="{{ macro_filter }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="q" value="{{ search_q }}">
+            <input type="hidden" name="h" value="{{ history_months|default(6) }}">
             <button type="submit" class="btn-icon" aria-label="Mover {{ mg.name }} para baixo" title="Descer ordem">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"></polyline>
@@ -227,6 +243,10 @@
         <input type="hidden" name="month" value="{{ month }}">
         <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
         <input type="hidden" name="selected_day" value="{{ selected_day }}">
+        <input type="hidden" name="macro" value="{{ macro_filter }}">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <input type="hidden" name="q" value="{{ search_q }}">
+        <input type="hidden" name="h" value="{{ history_months|default(6) }}">
         <div class="macro-edit-grid">
           <input name="name" type="text" maxlength="40" value="{{ mg.name }}" required aria-label="Nome da macrocategoria" class="field-input" style="min-height:36px;">
           <div style="display:flex;align-items:center;gap:0.25rem;">
@@ -256,7 +276,7 @@
               type="button"
               class="btn btn-sm"
               style="background:var(--red);color:#fff;"
-              hx-delete="/macros/{{ mg.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+              hx-delete="/macros/{{ mg.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
               hx-params="none"
               hx-target="#workspace"
               hx-swap="innerHTML">Confirmar</button>
@@ -267,7 +287,7 @@
 
       <ul class="catmgr-list">
         {% for ch in mg.children %}
-          {{ category_row(ch, false, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro) }}
+          {{ category_row(ch, false, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro, macro_filter, status_filter, search_q, history_months|default(6)) }}
         {% else %}
         <li class="empty-zone" style="padding:0.7rem 0.9rem;">
           <span>Nenhuma categoria agrupada aqui ainda. Use o seletor abaixo em "Sem macrocategoria" para mover para cá.</span>
@@ -297,7 +317,7 @@
     {% if ungrouped_categories %}
     <ul class="catmgr-list is-grid">
       {% for ch in ungrouped_categories %}
-        {{ category_row(ch, true, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro) }}
+        {{ category_row(ch, true, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro, macro_filter, status_filter, search_q, history_months|default(6)) }}
       {% endfor %}
     </ul>
     {% else %}

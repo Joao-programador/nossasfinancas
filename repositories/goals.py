@@ -22,13 +22,15 @@ def fetch_goals_for_month(conn: sqlite3.Connection, month: str) -> list[dict[str
             g.owner,
             g.due_month,
             g.notes,
+            g.is_emergency_fund,
+            g.priority,
             gm.planned_amount AS month_override,
             COALESCE(gm.is_contributed, 0) AS is_contributed,
             COALESCE(
                 (
                     SELECT SUM(COALESCE(gm2.planned_amount, g.monthly_planned))
                     FROM goal_months gm2
-                    WHERE gm2.goal_id = g.id AND gm2.is_contributed = 1
+                    WHERE gm2.goal_id = g.id AND gm2.is_contributed = 1 AND gm2.month <= ?
                 ),
                 0.0
             ) AS contributed_total
@@ -37,13 +39,15 @@ def fetch_goals_for_month(conn: sqlite3.Connection, month: str) -> list[dict[str
             ON gm.goal_id = g.id AND gm.month = ?
         ORDER BY g.id ASC
         """,
-        (month,),
+        (month, month),
     ).fetchall()
 
     goals: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
         item["is_contributed"] = bool(item["is_contributed"])
+        item["is_emergency_fund"] = bool(item.get("is_emergency_fund"))
+        item["priority"] = int(item.get("priority") or 0)
         item["has_month_override"] = item["month_override"] is not None
         item["monthly_this_month"] = round(
             float(item["month_override"]) if item["month_override"] is not None else float(item["monthly_planned"]),
@@ -54,9 +58,46 @@ def fetch_goals_for_month(conn: sqlite3.Connection, month: str) -> list[dict[str
     return goals
 
 
+def fetch_all_goals_raw(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM goals ORDER BY id ASC").fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["is_emergency_fund"] = bool(item.get("is_emergency_fund"))
+        item["priority"] = int(item.get("priority") or 0)
+        out.append(item)
+    return out
+
+
+def fetch_goal_months_in_range(
+    conn: sqlite3.Connection,
+    start_month: str,
+    end_month: str,
+) -> dict[tuple[int, str], dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT goal_id, month, planned_amount, is_contributed
+        FROM goal_months
+        WHERE month >= ? AND month <= ?
+        """,
+        (start_month, end_month),
+    ).fetchall()
+    out: dict[tuple[int, str], dict[str, Any]] = {}
+    for r in rows:
+        item = dict(r)
+        item["is_contributed"] = bool(item["is_contributed"])
+        out[(int(item["goal_id"]), str(item["month"]))] = item
+    return out
+
+
 def fetch_goal(conn: sqlite3.Connection, goal_id: int) -> dict[str, Any] | None:
     row = conn.execute("SELECT * FROM goals WHERE id = ?", (goal_id,)).fetchone()
-    return dict(row) if row else None
+    if not row:
+        return None
+    item = dict(row)
+    item["is_emergency_fund"] = bool(item.get("is_emergency_fund"))
+    item["priority"] = int(item.get("priority") or 0)
+    return item
 
 
 def create_goal(
@@ -68,12 +109,17 @@ def create_goal(
     owner: str,
     due_month: str | None,
     notes: str,
+    is_emergency_fund: bool = False,
+    priority: int = 0,
 ) -> int:
     with db_session() as conn:
         cur = conn.execute(
             """
-            INSERT INTO goals (title, target_amount, saved_amount, monthly_planned, owner, due_month, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO goals (
+                title, target_amount, saved_amount, monthly_planned,
+                owner, due_month, notes, is_emergency_fund, priority
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 title,
@@ -83,6 +129,8 @@ def create_goal(
                 owner,
                 due_month or None,
                 notes,
+                1 if is_emergency_fund else 0,
+                int(priority),
             ),
         )
         return int(cur.lastrowid)
@@ -98,6 +146,8 @@ def update_goal(
     owner: str,
     due_month: str | None,
     notes: str,
+    is_emergency_fund: bool = False,
+    priority: int = 0,
 ) -> bool:
     with db_session() as conn:
         cur = conn.execute(
@@ -109,7 +159,9 @@ def update_goal(
                 monthly_planned = ?,
                 owner = ?,
                 due_month = ?,
-                notes = ?
+                notes = ?,
+                is_emergency_fund = ?,
+                priority = ?
             WHERE id = ?
             """,
             (
@@ -120,6 +172,8 @@ def update_goal(
                 owner,
                 due_month or None,
                 notes,
+                1 if is_emergency_fund else 0,
+                int(priority),
                 goal_id,
             ),
         )

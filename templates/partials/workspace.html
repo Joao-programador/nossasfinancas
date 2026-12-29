@@ -20,6 +20,35 @@
           <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
         </svg>
       </button>
+      <div class="mobile-topbar-tools">
+        <button
+          type="button"
+          class="btn-icon"
+          data-search-trigger
+          hx-get="/modal/search?month={{ month }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML"
+          aria-label="Buscar lançamentos"
+          title="Buscar lançamentos (/)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="btn-icon"
+          data-privacy-toggle
+          onclick="togglePrivacyMode()"
+          aria-label="Alternar modo privacidade"
+          aria-pressed="false"
+          title="Esconder ou mostrar valores (p)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <div class="month-nav" role="group" aria-label="Navegar entre meses">
@@ -27,7 +56,7 @@
         type="button"
         class="btn-icon"
         data-nav-prev-month
-        hx-get="/workspace?month={{ prev_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}"
+        hx-get="/workspace?month={{ prev_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
         hx-target="#workspace"
         hx-swap="innerHTML"
         aria-label="Mês anterior">
@@ -53,11 +82,12 @@
       <input type="hidden" name="macro" value="{{ macro_filter }}" data-state-keep>
       <input type="hidden" name="status" value="{{ status_filter }}" data-state-keep>
       <input type="hidden" name="q" value="{{ search_q }}" data-state-keep>
+      <input type="hidden" name="h" value="{{ history_months|default(6) }}" data-state-keep>
       <button
         type="button"
         class="btn-icon"
         data-nav-next-month
-        hx-get="/workspace?month={{ next_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}"
+        hx-get="/workspace?month={{ next_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
         hx-target="#workspace"
         hx-swap="innerHTML"
         aria-label="Próximo mês">
@@ -70,7 +100,7 @@
         type="button"
         class="btn btn-sm btn-ghost"
         style="color:var(--rose-dark);"
-        hx-get="/workspace?month={{ current_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}"
+        hx-get="/workspace?month={{ current_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
         hx-target="#workspace"
         hx-swap="innerHTML">
         Hoje
@@ -130,6 +160,12 @@
 </header>
 
 <main class="page-shell">
+  {% if global_notice %}
+  <div class="global-notice-banner" role="status">
+    <span>{{ global_notice }}</span>
+    <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('.global-notice-banner').remove()">Fechar</button>
+  </div>
+  {% endif %}
   {# ===================================================
      SECAO 1: CANVAS VISUAL DE FLUXO
      =================================================== #}
@@ -217,7 +253,7 @@
           {% if p1_incomes %}
           <ul class="node-list">
             {% for item in p1_incomes %}
-              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses) }}
+              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, macro_filter=macro_filter, status_filter=status_filter, search_q=search_q, history_months=history_months|default(6), p1_name=settings.partner1_name, p2_name=settings.partner2_name) }}
             {% endfor %}
           </ul>
           {% else %}
@@ -262,7 +298,7 @@
           {% if p2_incomes %}
           <ul class="node-list">
             {% for item in p2_incomes %}
-              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses) }}
+              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, macro_filter=macro_filter, status_filter=status_filter, search_q=search_q, history_months=history_months|default(6), p1_name=settings.partner1_name, p2_name=settings.partner2_name) }}
             {% endfor %}
           </ul>
           {% else %}
@@ -303,7 +339,7 @@
           </div>
           <ul class="node-list">
             {% for item in couple_incomes %}
-              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses) }}
+              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, macro_filter=macro_filter, status_filter=status_filter, search_q=search_q, history_months=history_months|default(6), p1_name=settings.partner1_name, p2_name=settings.partner2_name) }}
             {% endfor %}
           </ul>
         </article>
@@ -442,6 +478,10 @@
                   <input type="hidden" name="month" value="{{ month }}">
                   <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
                   <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                  <input type="hidden" name="macro" value="{{ macro_filter }}">
+                  <input type="hidden" name="status" value="{{ status_filter }}">
+                  <input type="hidden" name="q" value="{{ search_q }}">
+                  <input type="hidden" name="h" value="{{ history_months|default(6) }}">
                   <button type="submit" class="seg-btn {% if split_mode == 'proportional' %}is-active{% endif %}">Proporc.</button>
                 </form>
                 <form hx-post="/settings/split" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
@@ -450,6 +490,10 @@
                   <input type="hidden" name="month" value="{{ month }}">
                   <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
                   <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                  <input type="hidden" name="macro" value="{{ macro_filter }}">
+                  <input type="hidden" name="status" value="{{ status_filter }}">
+                  <input type="hidden" name="q" value="{{ search_q }}">
+                  <input type="hidden" name="h" value="{{ history_months|default(6) }}">
                   <button type="submit" class="seg-btn {% if split_mode == 'equal' %}is-active{% endif %}">50/50</button>
                 </form>
                 <button
@@ -582,7 +626,7 @@
             {% for card in card_summaries %}
             <span class="card-chip-summary">
               {{ card.name }}: <strong class="money-mask">{{ card.total|brl }}</strong>
-              <small>({{ card.count }} item{% if card.installment_count > 0 %}, {{ card.installment_count }} parc.{% endif %})</small>
+              <small>({{ card.count }} {{ 'item' if card.count == 1 else 'itens' }}{% if card.installment_count > 0 %}, {{ card.installment_count }} parc.{% endif %})</small>
             </span>
             {% endfor %}
           </div>
@@ -652,7 +696,7 @@
               {% if cat.entries %}
               <ul class="node-list">
                 {% for item in cat.entries %}
-                  {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=true) }}
+                  {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=true, macro_filter=macro_filter, status_filter=status_filter, search_q=search_q, history_months=history_months|default(6), p1_name=settings.partner1_name, p2_name=settings.partner2_name) }}
                 {% endfor %}
               </ul>
               {% else %}
@@ -670,6 +714,10 @@
                 <input type="hidden" name="month" value="{{ month }}">
                 <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
                 <input type="hidden" name="selected_day" value="{{ selected_day }}">
+                <input type="hidden" name="macro" value="{{ macro_filter }}">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <input type="hidden" name="q" value="{{ search_q }}">
+                <input type="hidden" name="h" value="{{ history_months|default(6) }}">
                 <label for="cat-pct-{{ cat.slug }}">Meta (% da renda)</label>
                 <div style="display:flex;align-items:center;gap:0.35rem;">
                   <input
@@ -824,8 +872,9 @@
         {{ pocket_card(settings.partner2_name, true, split_p2_pct, p2_income_total, shared_expenses, p2_shared_share, p2_personal_expenses, shared_goals_monthly, p2_shared_goals_share, p2_personal_goals, p2_total_commitment, p2_final_leftover, p2_final_pct) }}
       </div>
 
-      {% if shared_paid_partners > 0 %}
+      {% if shared_paid_partners > 0 or unassigned_paid_shared_count|default(0) > 0 %}
       <div class="settlement-card tabular">
+        {% if shared_paid_partners > 0 %}
         <div>
           <strong>Acerto rápido das contas já pagas ({{ month_label_short }}):</strong>
           <span class="text-muted">
@@ -840,6 +889,12 @@
             <strong class="text-green">Tudo acertado entre os dois!</strong>
           {% endif %}
         </div>
+        {% endif %}
+        {% if unassigned_paid_shared_count|default(0) > 0 %}
+        <p class="settlement-warning" role="note">
+          {{ unassigned_paid_shared_count }} {{ 'conta compartilhada paga sem pagador definido' if unassigned_paid_shared_count == 1 else 'contas compartilhadas pagas sem pagador definido' }}.
+        </p>
+        {% endif %}
       </div>
       {% endif %}
 
@@ -993,6 +1048,10 @@
           <input type="hidden" name="month" value="{{ month }}">
           <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
           <input type="hidden" name="selected_day" value="{{ selected_day }}">
+          <input type="hidden" name="macro" value="{{ macro_filter }}">
+          <input type="hidden" name="status" value="{{ status_filter }}">
+          <input type="hidden" name="q" value="{{ search_q }}">
+          <input type="hidden" name="h" value="{{ history_months|default(6) }}">
           <div class="goal-monthly-field">
             <label for="goal-amt-{{ g.id }}">Vai em {{ month_label_short }} (R$)</label>
             <input
@@ -1031,6 +1090,10 @@
             <input type="hidden" name="month" value="{{ month }}">
             <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
             <input type="hidden" name="selected_day" value="{{ selected_day }}">
+            <input type="hidden" name="macro" value="{{ macro_filter }}">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="q" value="{{ search_q }}">
+            <input type="hidden" name="h" value="{{ history_months|default(6) }}">
             <button
               type="submit"
               class="goal-contrib-btn {% if g.is_contributed %}is-done{% endif %}"
@@ -1263,7 +1326,7 @@
           {% if upcoming_pending %}
           <ul class="node-list">
             {% for item in upcoming_pending %}
-              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=true, show_pct=false, sign_prefix=true) }}
+              {{ entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=true, show_pct=false, sign_prefix=true, macro_filter=macro_filter, status_filter=status_filter, search_q=search_q, history_months=history_months|default(6), p1_name=settings.partner1_name, p2_name=settings.partner2_name) }}
             {% endfor %}
           </ul>
           {% else %}
@@ -1286,7 +1349,7 @@
 <footer class="app-footer">
   <div class="page-shell footer-inner">
     <div style="display:flex;flex-direction:column;gap:0.15rem;">
-      <span>Dados salvos localmente neste computador em <code>financas.db</code> (modo 100% offline).</span>
+      <span>Dados salvos localmente neste computador em <code>{{ db_filename or 'financas.db' }}</code> (modo 100% offline).</span>
       {% if db_in_onedrive %}
       <span style="font-size:0.75rem;color:var(--amber-dark);">Dica: para tirar o banco da nuvem OneDrive, defina <code>FINANCAS_DB_PATH</code> em uma pasta local.</span>
       {% endif %}

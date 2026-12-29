@@ -15,7 +15,7 @@ from repositories.categories import (
     update_category,
     update_macro,
 )
-from routers.web import templates
+from routers.web import parse_history_months, templates
 from services.finance import (
     build_workspace_context,
     validate_category_budget_cap,
@@ -46,6 +46,10 @@ def create_macro_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_name = name.strip()[:40]
@@ -67,7 +71,15 @@ def create_macro_route(
         except sqlite3.OperationalError as exc:
             logger.exception("Erro SQLite ao criar macrocategoria")
             err = f"Banco temporariamente ocupado ({exc}). Tente novamente."
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     ctx["cat_error"] = err
     ctx["cat_notice"] = "" if err else f"Macrocategoria '{clean_name}' criada."
     return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422 if err else 200)
@@ -84,6 +96,10 @@ def update_macro_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_name = name.strip()[:40]
@@ -113,7 +129,15 @@ def update_macro_route(
         except sqlite3.OperationalError as exc:
             logger.exception("Erro SQLite ao atualizar macrocategoria")
             err = f"Banco temporariamente ocupado ({exc}). Tente novamente."
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     ctx["cat_error"] = err
     ctx["cat_notice"] = "" if err else f"Macrocategoria '{clean_name}' atualizada."
     return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422 if err else 200)
@@ -127,10 +151,22 @@ def move_macro_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     dir_clean = "down" if direction == "down" else "up"
     move_macro(macro_id, dir_clean)
-    ctx = build_workspace_context(valid_month(month), filter_mode, selected_day)
+    ctx = build_workspace_context(
+        valid_month(month),
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -141,9 +177,25 @@ def delete_macro_route(
     month: str = Query(""),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
-    delete_macro(macro_id)
-    ctx = build_workspace_context(valid_month(month), filter, day)
+    ok = delete_macro(macro_id)
+    ctx = build_workspace_context(
+        valid_month(month),
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
+    if not ok:
+        ctx["cat_error"] = "Macrocategoria não encontrada."
+        ctx["cat_notice"] = ""
+        return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=404)
     ctx["cat_notice"] = "Macrocategoria excluída. As categorias dela foram movidas para Sem macrocategoria."
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
@@ -157,6 +209,10 @@ def create_category_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_name = name.strip()[:40]
@@ -177,7 +233,15 @@ def create_category_route(
         except sqlite3.OperationalError as exc:
             logger.exception("Erro SQLite ao criar categoria")
             err = f"Banco temporariamente ocupado ({exc}). Tente novamente."
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     ctx["cat_error"] = err
     ctx["cat_notice"] = "" if err else f"Categoria '{clean_name}' criada."
     return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422 if err else 200)
@@ -193,6 +257,10 @@ def update_category_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_name = name.strip()[:40]
@@ -220,7 +288,15 @@ def update_category_route(
         except sqlite3.OperationalError as exc:
             logger.exception("Erro SQLite ao atualizar categoria")
             err = f"Banco temporariamente ocupado ({exc}). Tente novamente."
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     ctx["cat_error"] = err
     ctx["cat_notice"] = "" if err else f"Categoria '{clean_name}' salva."
     return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422 if err else 200)
@@ -234,9 +310,21 @@ def delete_category_route(
     month: str = Query(""),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
     ok, blocking_count = delete_category(cat_id, move_to_name=move_to or None)
-    ctx = build_workspace_context(valid_month(month), filter, day)
+    ctx = build_workspace_context(
+        valid_month(month),
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     if not ok:
         if blocking_count > 0:
             ctx["cat_error"] = (

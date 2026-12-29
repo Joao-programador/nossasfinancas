@@ -4,6 +4,7 @@
     hx-post="/notes"
     hx-target="#notes-list-card"
     hx-swap="outerHTML">
+    <input type="hidden" name="month" value="{{ month|default('') }}">
     <div class="notes-input-main">
       <label class="sr-only" for="note-text">Anotar gasto a cortar ou ideia</label>
       <input
@@ -83,7 +84,7 @@
           <button
             type="button"
             class="btn-icon"
-            hx-get="/modal/entry/new?kind=expense&owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&amount={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}"
+            hx-get="/modal/entry/new?kind=expense&owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&amount={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}&month={{ month|default('') }}"
             hx-target="#dialog-content"
             hx-swap="innerHTML"
             aria-label="Transformar {{ n.text }} em gasto"
@@ -96,7 +97,7 @@
           <button
             type="button"
             class="btn-icon"
-            hx-get="/modal/goal/new?owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&monthly={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}"
+            hx-get="/modal/goal/new?owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&monthly={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}&month={{ month|default('') }}"
             hx-target="#dialog-content"
             hx-swap="innerHTML"
             aria-label="Transformar {{ n.text }} em objetivo"
@@ -141,6 +142,7 @@
         hx-post="/notes/{{ n.id }}"
         hx-target="#notes-list-card"
         hx-swap="outerHTML">
+        <input type="hidden" name="month" value="{{ month|default('') }}">
         <input name="text" type="text" maxlength="140" value="{{ n.text }}" required aria-label="Texto da anotação" class="field-input" style="min-height:36px;flex:2 1 180px;">
         <select name="kind" aria-label="Tipo" class="field-input notes-select" style="min-height:36px;">
           <option value="cut" {% if n.kind == 'cut' %}selected{% endif %}>Cortar</option>

@@ -41,6 +41,22 @@
       this.rows.push({ name: name, pct: this.newPct.trim() || '5', macro_name: 'Sem macrocategoria' });
       this.newCat = '';
       this.newPct = '';
+    },
+    groupedRows() {
+      var map = {};
+      var order = [];
+      for (var i = 0; i < this.rows.length; i++) {
+        var r = this.rows[i];
+        var g = (r.macro_name && String(r.macro_name).trim()) ? r.macro_name : 'Sem macrocategoria';
+        if (!map[g]) {
+          map[g] = [];
+          order.push(g);
+        }
+        map[g].push({ row: r, idx: i });
+      }
+      return order.map(function(name) {
+        return { name: name, items: map[name] };
+      });
     }
   }"
   x-init="
@@ -80,7 +96,12 @@
         </span>
         <span class="tabular" style="font-size:0.8125rem;font-weight:600;">
           <template x-if="remainingPct() >= 0">
-            <span class="text-green" x-text="'Falta alocar: ' + remainingPct().toFixed(1).replace('.', ',').replace(',0', '') + '%' + (income > 0 ? ' (' + fmtBrl(income * remainingPct() / 100) + ')' : '')"></span>
+            <span class="text-green">
+              <span x-text="'Falta alocar: ' + remainingPct().toFixed(1).replace('.', ',').replace(',0', '') + '%'"></span>
+              <template x-if="income > 0">
+                <span> (<span class="money-mask" x-text="fmtBrl(income * remainingPct() / 100)"></span>)</span>
+              </template>
+            </span>
           </template>
           <template x-if="remainingPct() < 0">
             <span class="text-red" x-text="'Passou em ' + Math.abs(remainingPct()).toFixed(1).replace('.', ',').replace(',0', '') + '%'"></span>
@@ -94,7 +115,7 @@
       </div>
       <p class="field-hint" style="margin-top:0.35rem;">
         {% if total_income > 0 %}
-          Base deste mês: <strong class="tabular">{{ total_income|brl }}</strong>. Vale para todos os meses e acompanha a renda de cada mês.
+          Base deste mês: <strong class="tabular money-mask">{{ total_income|brl }}</strong>. Vale para todos os meses e acompanha a renda de cada mês.
         {% else %}
           Você já pode deixar os percentuais salvos; assim que lançar uma renda, os valores em R$ aparecem sozinhos.
         {% endif %}
@@ -106,26 +127,30 @@
     {% endif %}
 
     <div class="budget-rows-list">
-      <template x-for="(row, idx) in rows" :key="row.name">
-        <div class="budget-edit-row">
-          <input type="hidden" name="cat_name" :value="row.name">
-          <input type="hidden" name="cat_macro" :value="row.macro_name || 'Sem macrocategoria'">
-          <div style="min-width:0;">
-            <label class="budget-row-label" :for="'bud-' + idx" x-text="row.name" style="display:block;"></label>
-            <span style="display:block;font-size:0.7rem;color:var(--ink-muted);" x-text="row.macro_name"></span>
-          </div>
-          <div class="budget-input-group">
-            <input
-              :id="'bud-' + idx"
-              type="text"
-              name="cat_pct"
-              inputmode="decimal"
-              x-model="row.pct"
-              placeholder="0"
-              class="field-input tabular budget-pct-input">
-            <span class="budget-pct-unit">%</span>
-          </div>
-          <span class="budget-brl-preview tabular" x-text="income > 0 ? fmtBrl(income * parsePct(row.pct) / 100) : '-'"></span>
+      <template x-for="group in groupedRows()" :key="group.name">
+        <div class="budget-macro-group">
+          <div class="budget-macro-heading" x-text="group.name"></div>
+          <template x-for="item in group.items" :key="item.row.name">
+            <div class="budget-edit-row">
+              <input type="hidden" name="cat_name" :value="item.row.name">
+              <input type="hidden" name="cat_macro" :value="item.row.macro_name || 'Sem macrocategoria'">
+              <div style="min-width:0;">
+                <label class="budget-row-label" :for="'bud-' + item.idx" x-text="item.row.name" style="display:block;"></label>
+              </div>
+              <div class="budget-input-group">
+                <input
+                  :id="'bud-' + item.idx"
+                  type="text"
+                  name="cat_pct"
+                  inputmode="decimal"
+                  x-model="item.row.pct"
+                  placeholder="0"
+                  class="field-input tabular budget-pct-input">
+                <span class="budget-pct-unit">%</span>
+              </div>
+              <span class="budget-brl-preview tabular money-mask" x-text="income > 0 ? fmtBrl(income * parsePct(item.row.pct) / 100) : '-'"></span>
+            </div>
+          </template>
         </div>
       </template>
 
@@ -142,7 +167,7 @@
             class="field-input tabular budget-pct-input">
           <span class="budget-pct-unit">%</span>
         </div>
-        <span class="budget-brl-preview tabular text-rose" x-text="income > 0 ? fmtBrl(income * parsePct(goalsPct) / 100) : '-'"></span>
+        <span class="budget-brl-preview tabular text-rose money-mask" x-text="income > 0 ? fmtBrl(income * parsePct(goalsPct) / 100) : '-'"></span>
       </div>
     </div>
 

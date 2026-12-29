@@ -4,8 +4,12 @@ import sqlite3
 from typing import Any
 
 from repositories.categories import ensure_category
-from repositories.connection import db_session
+from repositories.connection import db_session, normalize_search_text
 from services.formatting import effective_day, month_diff, shift_month
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _hydrate_entry_for_month(row: sqlite3.Row, month: str) -> dict[str, Any]:
@@ -42,6 +46,7 @@ def fetch_entries_for_month(conn: sqlite3.Connection, month: str) -> list[dict[s
             e.kind,
             e.title,
             e.category,
+            e.category_id,
             e.owner,
             e.amount,
             e.due_day,
@@ -53,6 +58,8 @@ def fetch_entries_for_month(conn: sqlite3.Connection, month: str) -> list[dict[s
             e.card_name,
             e.installment_total,
             e.default_paid_by,
+            e.split_override_p1_pct,
+            e.purchase_date,
             em.actual_amount,
             em.paid_by AS paid_by_override,
             COALESCE(em.is_done, 0) AS is_done,
@@ -95,16 +102,84 @@ def fetch_entry(conn: sqlite3.Connection, entry_id: int, month: str | None = Non
     return item
 
 
+def fetch_entries_in_range(conn: sqlite3.Connection, start_month: str, end_month: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT
+            e.id,
+            e.kind,
+            e.title,
+            e.category,
+            e.category_id,
+            e.owner,
+            e.amount,
+            e.due_day,
+            e.is_recurring,
+            e.start_month,
+            e.end_month,
+            e.notes,
+            e.payment_method,
+            e.card_name,
+            e.installment_total,
+            e.default_paid_by,
+            e.split_override_p1_pct,
+            e.purchase_date
+        FROM entries e
+        WHERE (
+            (e.is_recurring = 0 AND e.start_month >= ? AND e.start_month <= ?)
+            OR (
+                e.is_recurring = 1
+                AND e.start_month <= ?
+                AND (e.end_month IS NULL OR e.end_month >= ?)
+            )
+        )
+        ORDER BY e.due_day ASC, e.id ASC
+        """,
+        (start_month, end_month, end_month, start_month),
+    ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["is_recurring"] = bool(item["is_recurring"])
+        item["payment_method"] = item.get("payment_method") or "normal"
+        item["card_name"] = item.get("card_name") or ""
+        out.append(item)
+    return out
+
+
+def fetch_entry_months_in_range(
+    conn: sqlite3.Connection,
+    start_month: str,
+    end_month: str,
+) -> dict[tuple[int, str], dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT entry_id, month, is_done, is_skipped, actual_amount, paid_by
+        FROM entry_months
+        WHERE month >= ? AND month <= ?
+        """,
+        (start_month, end_month),
+    ).fetchall()
+    out: dict[tuple[int, str], dict[str, Any]] = {}
+    for r in rows:
+        item = dict(r)
+        item["is_done"] = bool(item["is_done"])
+        item["is_skipped"] = bool(item["is_skipped"])
+        out[(int(item["entry_id"]), str(item["month"]))] = item
+    return out
+
+
 def search_entries(conn: sqlite3.Connection, query: str, limit: int = 30) -> list[dict[str, Any]]:
-    pattern = f"%{query.strip()}%"
+    norm_q = normalize_search_text(query)
+    pattern = f"%{_escape_like(norm_q)}%"
     rows = conn.execute(
         """
         SELECT *
         FROM entries
-        WHERE title LIKE ? COLLATE NOCASE
-           OR category LIKE ? COLLATE NOCASE
-           OR notes LIKE ? COLLATE NOCASE
-           OR card_name LIKE ? COLLATE NOCASE
+        WHERE norm_text(title) LIKE ? ESCAPE '\\'
+           OR norm_text(category) LIKE ? ESCAPE '\\'
+           OR norm_text(notes) LIKE ? ESCAPE '\\'
+           OR norm_text(card_name) LIKE ? ESCAPE '\\'
         ORDER BY start_month DESC, due_day ASC, id DESC
         LIMIT ?
         """,
@@ -141,25 +216,36 @@ def create_entry(
     card_name: str = "",
     installment_total: int | None = None,
     default_paid_by: str | None = None,
+    split_override_p1_pct: float | None = None,
+    purchase_date: str | None = None,
+    mark_done: bool = False,
 ) -> int:
     final_recurring = True if (installment_total and installment_total >= 2) else is_recurring
     final_end = end_month or None
     if installment_total and installment_total >= 2:
         final_end = shift_month(start_month, installment_total - 1)
+    clean_paid_by = default_paid_by if default_paid_by in ("p1", "p2", "couple") else None
+    clean_split_override = (
+        round(float(split_override_p1_pct), 2) if split_override_p1_pct is not None else None
+    )
+    clean_purchase_date = (purchase_date or "").strip() or None
     with db_session() as conn:
+        cat_id = ensure_category(conn, category) if (kind == "expense" and category.strip()) else None
         cur = conn.execute(
             """
             INSERT INTO entries (
-                kind, title, category, owner, amount, due_day,
+                kind, title, category, category_id, owner, amount, due_day,
                 is_recurring, start_month, end_month, notes,
-                payment_method, card_name, installment_total, default_paid_by
+                payment_method, card_name, installment_total, default_paid_by,
+                split_override_p1_pct, purchase_date
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 kind,
                 title,
                 category,
+                cat_id,
                 owner,
                 round(amount, 2),
                 due_day,
@@ -170,12 +256,23 @@ def create_entry(
                 payment_method,
                 card_name.strip(),
                 installment_total if (installment_total and installment_total >= 2) else None,
-                default_paid_by or None,
+                clean_paid_by,
+                clean_split_override,
+                clean_purchase_date,
             ),
         )
-        if kind == "expense":
-            ensure_category(conn, category)
-        return int(cur.lastrowid)
+        new_id = int(cur.lastrowid)
+        if mark_done:
+            conn.execute(
+                """
+                INSERT INTO entry_months (entry_id, month, is_done, is_skipped, paid_by)
+                VALUES (?, ?, 1, 0, ?)
+                ON CONFLICT(entry_id, month) DO UPDATE
+                SET is_done = 1, is_skipped = 0, paid_by = COALESCE(excluded.paid_by, entry_months.paid_by)
+                """,
+                (new_id, start_month, clean_paid_by),
+            )
+        return new_id
 
 
 def update_entry(
@@ -195,6 +292,12 @@ def update_entry(
     card_name: str = "",
     installment_total: int | None = None,
     default_paid_by: str | None = None,
+    split_override_p1_pct: float | None = None,
+    purchase_date: str | None = None,
+    update_month_fields: bool = False,
+    month_context: str | None = None,
+    month_actual_amount: float | None = None,
+    month_paid_by: str | None = None,
 ) -> bool:
     final_recurring = True if (installment_total and installment_total >= 2) else is_recurring
     final_end = end_month or None
@@ -202,14 +305,21 @@ def update_entry(
         final_end = shift_month(start_month, installment_total - 1)
     elif final_end and final_end < start_month:
         final_end = None
+    clean_paid_by = default_paid_by if default_paid_by in ("p1", "p2", "couple") else None
+    clean_split_override = (
+        round(float(split_override_p1_pct), 2) if split_override_p1_pct is not None else None
+    )
+    clean_purchase_date = (purchase_date or "").strip() or None
 
     with db_session() as conn:
+        cat_id = ensure_category(conn, category) if (kind == "expense" and category.strip()) else None
         cur = conn.execute(
             """
             UPDATE entries
             SET kind = ?,
                 title = ?,
                 category = ?,
+                category_id = ?,
                 owner = ?,
                 amount = ?,
                 due_day = ?,
@@ -220,13 +330,16 @@ def update_entry(
                 payment_method = ?,
                 card_name = ?,
                 installment_total = ?,
-                default_paid_by = ?
+                default_paid_by = ?,
+                split_override_p1_pct = ?,
+                purchase_date = ?
             WHERE id = ?
             """,
             (
                 kind,
                 title,
                 category,
+                cat_id,
                 owner,
                 round(amount, 2),
                 due_day,
@@ -237,13 +350,38 @@ def update_entry(
                 payment_method,
                 card_name.strip(),
                 installment_total if (installment_total and installment_total >= 2) else None,
-                default_paid_by or None,
+                clean_paid_by,
+                clean_split_override,
+                clean_purchase_date,
                 entry_id,
             ),
         )
-        if kind == "expense":
-            ensure_category(conn, category)
-        return cur.rowcount > 0
+        updated = cur.rowcount > 0
+        if updated and update_month_fields and month_context:
+            clean_month_paid_by = month_paid_by if month_paid_by in ("p1", "p2", "couple") else None
+            clean_actual = round(float(month_actual_amount), 2) if month_actual_amount is not None else None
+            existing_em = conn.execute(
+                "SELECT 1 FROM entry_months WHERE entry_id = ? AND month = ?",
+                (entry_id, month_context),
+            ).fetchone()
+            if existing_em:
+                conn.execute(
+                    """
+                    UPDATE entry_months
+                    SET actual_amount = ?, paid_by = ?
+                    WHERE entry_id = ? AND month = ?
+                    """,
+                    (clean_actual, clean_month_paid_by, entry_id, month_context),
+                )
+            elif clean_actual is not None or (month_paid_by not in (None, "") and clean_month_paid_by is not None):
+                conn.execute(
+                    """
+                    INSERT INTO entry_months (entry_id, month, is_done, is_skipped, actual_amount, paid_by)
+                    VALUES (?, ?, 0, 0, ?, ?)
+                    """,
+                    (entry_id, month_context, clean_actual, clean_month_paid_by),
+                )
+        return updated
 
 
 def toggle_entry_done(entry_id: int, month: str, paid_by: str | None = None) -> bool | None:
@@ -323,7 +461,7 @@ def delete_entry(entry_id: int, month: str, scope: str = "all") -> bool:
                 """
                 INSERT INTO entry_months (entry_id, month, is_done, is_skipped)
                 VALUES (?, ?, 0, 1)
-                ON CONFLICT(entry_id, month) DO UPDATE SET is_skipped = 1
+                ON CONFLICT(entry_id, month) DO UPDATE SET is_done = 0, is_skipped = 1
                 """,
                 (entry_id, month),
             )
@@ -332,7 +470,7 @@ def delete_entry(entry_id: int, month: str, scope: str = "all") -> bool:
         if scope == "from_month" and entry["is_recurring"] and entry["start_month"] < month:
             prev_month = shift_month(month, -1)
             conn.execute(
-                "UPDATE entries SET end_month = ? WHERE id = ?",
+                "UPDATE entries SET end_month = ?, installment_total = NULL WHERE id = ?",
                 (prev_month, entry_id),
             )
             return True

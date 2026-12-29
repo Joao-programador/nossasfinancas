@@ -3,21 +3,47 @@
   data-owner="{{ form.owner }}"
   data-recurring="{{ '1' if form.is_recurring else '0' }}"
   data-payment="{{ form.payment_method }}"
+  data-start-month="{{ form.start_month }}"
+  data-installment-total="{{ form.installment_total }}"
   x-data="{
     kind: 'expense',
     owner: 'couple',
     isRecurring: true,
     paymentMethod: 'normal',
+    startMonth: '',
+    installmentTotal: '',
     confirmDelete: false,
     incomeCats: [],
     expenseCats: [],
-    cardNames: []
+    cardNames: [],
+    onInstallmentInput() {
+      var n = parseInt(this.installmentTotal, 10);
+      if (isFinite(n) && n >= 2) {
+        this.isRecurring = true;
+      }
+    },
+    estimatedEndMonth() {
+      var n = parseInt(this.installmentTotal, 10);
+      if (!isFinite(n) || n < 2 || !this.startMonth) return '';
+      var parts = this.startMonth.split('-');
+      if (parts.length !== 2) return '';
+      var y = parseInt(parts[0], 10);
+      var m = parseInt(parts[1], 10);
+      if (!isFinite(y) || !isFinite(m) || m < 1 || m > 12) return '';
+      var totalMonths = (y * 12 + (m - 1)) + (n - 1);
+      var endY = Math.floor(totalMonths / 12);
+      var endM = (totalMonths % 12) + 1;
+      var names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      return names[endM - 1] + '/' + endY;
+    }
   }"
   x-init="
     kind = $el.dataset.kind;
     owner = $el.dataset.owner;
     isRecurring = $el.dataset.recurring === '1';
     paymentMethod = $el.dataset.payment || 'normal';
+    startMonth = $el.dataset.startMonth || '';
+    installmentTotal = $el.dataset.installmentTotal || '';
     incomeCats = JSON.parse($refs.incomeCatsJson.textContent);
     expenseCats = JSON.parse($refs.expenseCatsJson.textContent);
     cardNames = JSON.parse($refs.cardNamesJson.textContent);
@@ -46,6 +72,10 @@
     <input type="hidden" name="view_month" value="{{ month }}">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter|default('') }}">
+    <input type="hidden" name="status" value="{{ status_filter|default('all') }}">
+    <input type="hidden" name="q" value="{{ search_q|default('') }}">
+    <input type="hidden" name="h" value="{{ history_months|default(6) }}">
 
     <div class="kind-switch" role="radiogroup" aria-label="Tipo de lançamento">
       <label class="kind-option" :class="kind === 'income' ? 'is-income-active' : ''">
@@ -170,6 +200,7 @@
           name="start_month"
           type="month"
           required
+          x-model="startMonth"
           value="{{ form.start_month }}"
           class="field-input tabular {% if errors.start_month %}has-error{% endif %}">
         {% if errors.start_month %}<p class="field-error">{{ errors.start_month }}</p>{% endif %}
@@ -241,11 +272,16 @@
             type="number"
             min="1"
             max="120"
+            x-model="installmentTotal"
+            @input="onInstallmentInput()"
             value="{{ form.installment_total }}"
             placeholder="Ex: 10 (define o fim)"
             class="field-input tabular {% if errors.installment_total %}has-error{% endif %}">
           {% if errors.installment_total %}<p class="field-error">{{ errors.installment_total }}</p>{% endif %}
           <p class="field-hint">O valor acima é o de cada parcela.</p>
+          <p class="field-hint text-rose" x-show="estimatedEndMonth()" x-cloak>
+            Última parcela estimada: <strong class="tabular" x-text="estimatedEndMonth()"></strong>
+          </p>
         </div>
       </div>
     </div>

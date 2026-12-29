@@ -7,6 +7,7 @@
   var pendingAnimateFlows = false;
   var savedOpenCats = [];
   var savedFocusId = null;
+  var savedFreeNotes = null;
   var SVG_NS = "http://www.w3.org/2000/svg";
   var PRIVACY_KEY = "nossas_financas_privacy";
 
@@ -41,11 +42,49 @@
 
   window.hideGlobalError = hideGlobalError;
 
+  function isFreeNotesDirty() {
+    var el = document.getElementById("free-notes-area");
+    if (!el) return false;
+    var pad = document.getElementById("notes-pad-card");
+    if (pad && window.Alpine && typeof window.Alpine.$data === "function") {
+      try {
+        if (window.Alpine.$data(pad).dirty) return true;
+      } catch (e) {}
+    }
+    return el.value !== el.defaultValue;
+  }
+
   function applyPrivacyState(enabled) {
     document.body.classList.toggle("privacy-mode", !!enabled);
     document.querySelectorAll("[data-privacy-toggle]").forEach(function (btn) {
       btn.setAttribute("aria-pressed", enabled ? "true" : "false");
       btn.setAttribute("title", enabled ? "Mostrar valores (p)" : "Esconder valores (p)");
+    });
+    document.querySelectorAll("svg title").forEach(function (el) {
+      var raw = el.getAttribute("data-raw-title");
+      if (raw === null) {
+        var current = el.textContent || "";
+        if (current.indexOf("R$") !== -1) {
+          raw = current;
+          el.setAttribute("data-raw-title", raw);
+        }
+      }
+      if (raw !== null && raw.indexOf("R$") !== -1) {
+        el.textContent = enabled ? "Valor oculto" : raw;
+      }
+    });
+    document.querySelectorAll("[title]").forEach(function (el) {
+      var raw = el.getAttribute("data-raw-title");
+      if (raw === null) {
+        var current = el.getAttribute("title") || "";
+        if (current.indexOf("R$") !== -1) {
+          raw = current;
+          el.setAttribute("data-raw-title", raw);
+        }
+      }
+      if (raw !== null && raw.indexOf("R$") !== -1) {
+        el.setAttribute("title", enabled ? "Valor oculto" : raw);
+      }
     });
   }
 
@@ -105,6 +144,12 @@
     });
     var active = document.activeElement;
     savedFocusId = active && active.id ? active.id : null;
+    var freeNotesEl = document.getElementById("free-notes-area");
+    if (freeNotesEl && isFreeNotesDirty()) {
+      savedFreeNotes = { value: freeNotesEl.value, dirty: true };
+    } else {
+      savedFreeNotes = null;
+    }
   }
 
   function restoreWorkspaceUiState() {
@@ -117,6 +162,19 @@
         }
       });
     }
+    if (savedFreeNotes && savedFreeNotes.dirty) {
+      var newFreeNotes = document.getElementById("free-notes-area");
+      var newPadForm = document.getElementById("notes-pad-card");
+      if (newFreeNotes) {
+        newFreeNotes.value = savedFreeNotes.value;
+        newFreeNotes.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (newPadForm && window.Alpine && typeof window.Alpine.$data === "function") {
+        try {
+          window.Alpine.$data(newPadForm).dirty = true;
+        } catch (e) {}
+      }
+    }
     if (savedFocusId) {
       var target = document.getElementById(savedFocusId);
       if (target && typeof target.focus === "function") {
@@ -127,6 +185,7 @@
     }
     savedOpenCats = [];
     savedFocusId = null;
+    savedFreeNotes = null;
   }
 
   function drawCanvasFlows(shouldAnimate) {
@@ -405,6 +464,13 @@
     }
   });
 
+  window.addEventListener("beforeunload", function (ev) {
+    if (isFreeNotesDirty()) {
+      ev.preventDefault();
+      ev.returnValue = "";
+    }
+  });
+
   window.addEventListener("resize", function () {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(function () {
@@ -461,6 +527,9 @@
       evt.detail.isError = false;
     }
     if (evt.detail.target && evt.detail.target.id === "workspace") {
+      if (window.ScrollTrigger && typeof window.ScrollTrigger.getAll === "function") {
+        window.ScrollTrigger.getAll().forEach(function (t) { t.kill(); });
+      }
       snapshotWorkspaceUiState();
     }
   });
@@ -490,6 +559,7 @@
       bindCherrySway();
       scheduleFlows(false);
       animateHubTotal(true);
+      initScrollRevealsOnce();
     }
   });
 

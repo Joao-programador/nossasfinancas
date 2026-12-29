@@ -17,7 +17,7 @@ from repositories.goals import (
     update_goal,
 )
 from repositories.settings import get_settings
-from routers.web import templates
+from routers.web import parse_history_months, templates
 from services.finance import build_workspace_context
 from services.formatting import (
     MONTH_RE,
@@ -91,6 +91,10 @@ def modal_new_goal(
     title: str = Query(default=""),
     monthly: str = Query(default=""),
     owner: str = Query(default="couple"),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_owner = owner if owner in ("p1", "p2", "couple") else "couple"
@@ -104,6 +108,10 @@ def modal_new_goal(
             "goal_id": None,
             "month": target_month,
             "filter_mode": filter,
+            "macro_filter": macro,
+            "status_filter": status,
+            "search_q": q,
+            "history_months": parse_history_months(h),
             "selected_day": day or 1,
             "settings": settings,
             "form": {
@@ -127,6 +135,10 @@ def modal_edit_goal(
     month: str | None = Query(default=None),
     filter: str = Query(default="all"),
     day: int | None = Query(default=None),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     with db_session() as conn:
@@ -142,6 +154,10 @@ def modal_edit_goal(
             "goal_id": goal_id,
             "month": target_month,
             "filter_mode": filter,
+            "macro_filter": macro,
+            "status_filter": status,
+            "search_q": q,
+            "history_months": parse_history_months(h),
             "selected_day": day or 1,
             "settings": settings,
             "form": {
@@ -171,11 +187,16 @@ def create_goal_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     cleaned, errors = _validate_goal_form(
         title, target_amount, saved_amount, monthly_planned, owner, due_month, notes
     )
     target_month = valid_month(view_month)
+    hist_months = parse_history_months(h)
     if errors:
         with db_session() as conn:
             settings = get_settings(conn)
@@ -187,6 +208,10 @@ def create_goal_route(
                 "goal_id": None,
                 "month": target_month,
                 "filter_mode": filter_mode,
+                "macro_filter": macro,
+                "status_filter": status,
+                "search_q": q,
+                "history_months": hist_months,
                 "selected_day": selected_day or 1,
                 "settings": settings,
                 "form": {
@@ -212,7 +237,15 @@ def create_goal_route(
         due_month=cleaned["due_month"] or None,
         notes=cleaned["notes"],
     )
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -232,11 +265,16 @@ def update_goal_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     cleaned, errors = _validate_goal_form(
         title, target_amount, saved_amount, monthly_planned, owner, due_month, notes
     )
     target_month = valid_month(view_month)
+    hist_months = parse_history_months(h)
     if errors:
         with db_session() as conn:
             settings = get_settings(conn)
@@ -248,6 +286,10 @@ def update_goal_route(
                 "goal_id": goal_id,
                 "month": target_month,
                 "filter_mode": filter_mode,
+                "macro_filter": macro,
+                "status_filter": status,
+                "search_q": q,
+                "history_months": hist_months,
                 "selected_day": selected_day or 1,
                 "settings": settings,
                 "form": {
@@ -276,7 +318,15 @@ def update_goal_route(
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Objetivo não encontrado.")
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -290,24 +340,53 @@ def goal_month_amount_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
+    hist_months = parse_history_months(h)
     parsed = parse_amount_allow_zero(amount)
     if parsed is None:
-        ctx = build_workspace_context(target_month, filter_mode, selected_day)
+        ctx = build_workspace_context(
+            target_month,
+            filter_mode,
+            selected_day,
+            macro_filter=macro,
+            status_filter=status,
+            search_q=q,
+            history_months=hist_months,
+        )
         ctx["goal_errors"] = {goal_id: "Informe um valor válido (0 ou maior, ex: 500,00)."}
         return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422)
 
     try:
         ok = set_goal_month_amount(goal_id, target_month, parsed)
     except GoalMonthLockedError as exc:
-        ctx = build_workspace_context(target_month, filter_mode, selected_day)
+        ctx = build_workspace_context(
+            target_month,
+            filter_mode,
+            selected_day,
+            macro_filter=macro,
+            status_filter=status,
+            search_q=q,
+            history_months=hist_months,
+        )
         ctx["goal_errors"] = {goal_id: str(exc)}
         return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422)
 
     if not ok:
         raise HTTPException(status_code=404, detail="Objetivo não encontrado.")
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -318,15 +397,36 @@ def reset_goal_month_amount_route(
     month: str = Query(""),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
+    hist_months = parse_history_months(h)
     try:
         clear_goal_month_override(goal_id, target_month)
     except GoalMonthLockedError as exc:
-        ctx = build_workspace_context(target_month, filter, day)
+        ctx = build_workspace_context(
+            target_month,
+            filter,
+            day,
+            macro_filter=macro,
+            status_filter=status,
+            search_q=q,
+            history_months=hist_months,
+        )
         ctx["goal_errors"] = {goal_id: str(exc)}
         return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422)
-    ctx = build_workspace_context(target_month, filter, day)
+    ctx = build_workspace_context(
+        target_month,
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -337,12 +437,24 @@ def goal_toggle_contributed_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     res = toggle_goal_contributed(goal_id, target_month)
     if res is None:
         raise HTTPException(status_code=404, detail="Objetivo não encontrado.")
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -353,11 +465,23 @@ def delete_goal_route(
     month: str = Query(""),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
     ok = delete_goal(goal_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Objetivo não encontrado.")
-    ctx = build_workspace_context(valid_month(month), filter, day)
+    ctx = build_workspace_context(
+        valid_month(month),
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response

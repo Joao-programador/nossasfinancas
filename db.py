@@ -71,8 +71,10 @@ from repositories.settings import (
 )
 from services.formatting import current_month_str, effective_day, shift_month
 
-# Mantem compatibilidade com codigo que consulta db.DB_PATH
-DB_PATH = config.DB_PATH
+def __getattr__(name: str):
+    if name == "DB_PATH":
+        return config.DB_PATH
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "DB_PATH",

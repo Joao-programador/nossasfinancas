@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -10,6 +11,14 @@ from typing import Iterator
 from core import config
 
 logger = logging.getLogger("nossas_financas.db")
+
+
+def normalize_search_text(value: object) -> str:
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    cleaned = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return cleaned.lower().strip()
 
 
 def get_db_path() -> Path:
@@ -29,6 +38,7 @@ def get_conn() -> sqlite3.Connection:
     # Fora do OneDrive, WAL melhora concorrencia; dentro do OneDrive mantemos DELETE
     if not config.is_onedrive_path(db_path):
         conn.execute("PRAGMA journal_mode = WAL;")
+    conn.create_function("norm_text", 1, normalize_search_text)
     return conn
 
 
@@ -54,7 +64,7 @@ def create_backup_snapshot(label: str = "auto") -> Path | None:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     safe_label = "".join(ch for ch in label if ch.isalnum() or ch in ("-", "_")) or "auto"
     dest = backup_dir / f"financas-{safe_label}-{stamp}.db"
-    src_conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    src_conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     dst_conn = sqlite3.connect(dest)
     try:
         src_conn.backup(dst_conn)

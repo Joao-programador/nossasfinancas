@@ -4,7 +4,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse
 
 from repositories.categories import save_budgets, set_single_budget
-from routers.web import templates
+from routers.web import parse_history_months, templates
 from services.finance import (
     build_budget_modal_context,
     build_workspace_context,
@@ -21,8 +21,16 @@ def modal_budgets(
     month: str | None = Query(default=None),
     filter: str = Query(default="all"),
     day: int | None = Query(default=None),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     ctx = build_budget_modal_context(valid_month(month), filter, day)
+    ctx["macro_filter"] = macro
+    ctx["status_filter"] = status
+    ctx["search_q"] = q
+    ctx["history_months"] = parse_history_months(h)
     return templates.TemplateResponse(request, "partials/budgets_modal.html", ctx)
 
 
@@ -36,8 +44,13 @@ def save_budgets_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(view_month)
+    hist_months = parse_history_months(h)
     error_message = ""
     budgets_map: dict[str, float] = {}
     rows_echo: list[dict[str, str]] = []
@@ -71,6 +84,10 @@ def save_budgets_route(
 
     if error_message:
         err_ctx = build_budget_modal_context(target_month, filter_mode, selected_day)
+        err_ctx["macro_filter"] = macro
+        err_ctx["status_filter"] = status
+        err_ctx["search_q"] = q
+        err_ctx["history_months"] = hist_months
         err_ctx["rows"] = rows_echo
         err_ctx["goals_target_pct_input"] = goals_target_pct.strip()
         err_ctx["error_message"] = error_message
@@ -85,7 +102,15 @@ def save_budgets_route(
         return resp
 
     save_budgets(budgets_map, goals_for_sum)
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -99,14 +124,27 @@ def save_single_budget_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
+    hist_months = parse_history_months(h)
     clean_cat = category.strip()[:40]
     ckey = clean_cat.lower()
     parsed = parse_pct(target_pct)
     if parsed is None:
         msg = "Digite um percentual válido entre 0 e 100."
-        ctx = build_workspace_context(target_month, filter_mode, selected_day)
+        ctx = build_workspace_context(
+            target_month,
+            filter_mode,
+            selected_day,
+            macro_filter=macro,
+            status_filter=status,
+            search_q=q,
+            history_months=hist_months,
+        )
         ctx["cat_budget_errors"] = {ckey: msg}
         if not any(c["cat_key"] == ckey for c in ctx["expense_categories"]):
             ctx["cat_error"] = f"{clean_cat}: {msg}"
@@ -114,12 +152,28 @@ def save_single_budget_route(
 
     cap_err = validate_category_budget_cap(new_pct=parsed, exclude_name=clean_cat)
     if cap_err:
-        ctx = build_workspace_context(target_month, filter_mode, selected_day)
+        ctx = build_workspace_context(
+            target_month,
+            filter_mode,
+            selected_day,
+            macro_filter=macro,
+            status_filter=status,
+            search_q=q,
+            history_months=hist_months,
+        )
         ctx["cat_budget_errors"] = {ckey: cap_err}
         if not any(c["cat_key"] == ckey for c in ctx["expense_categories"]):
             ctx["cat_error"] = f"{clean_cat}: {cap_err}"
         return templates.TemplateResponse(request, "partials/workspace.html", ctx, status_code=422)
 
     set_single_budget(clean_cat, parsed)
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)

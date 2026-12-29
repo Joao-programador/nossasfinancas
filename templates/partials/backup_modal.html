@@ -11,7 +11,7 @@
 <div class="dialog-body">
   {% if db_in_onedrive %}
   <div class="notice-amber">
-    <strong>Aviso de armazenamento local:</strong> o banco <code>financas.db</code> está em uma pasta sincronizada pelo OneDrive. Para maior privacidade e desempenho (modo WAL), você pode definir a variável de ambiente <code>FINANCAS_DB_PATH</code> apontando para uma pasta local fora do OneDrive.
+    <strong>Aviso de armazenamento local:</strong> o banco <code>{{ db_filename or 'financas.db' }}</code> está em uma pasta sincronizada pelo OneDrive. Para maior privacidade e desempenho (modo WAL), você pode definir a variável de ambiente <code>FINANCAS_DB_PATH</code> apontando para uma pasta local fora do OneDrive.
   </div>
   {% endif %}
 

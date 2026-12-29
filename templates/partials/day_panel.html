@@ -1,3 +1,4 @@
+{% from "macros/ui.html" import entry_row %}
 <aside id="day-panel" class="day-panel" aria-live="polite">
   <div class="day-panel-head">
     <div style="min-width:0;">
@@ -22,45 +23,23 @@
     {% if selected_day_items %}
     <ul class="node-list">
       {% for item in selected_day_items %}
-      <li class="node-row {% if item.is_done %}is-done{% endif %}">
-        <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
-          <input type="hidden" name="month" value="{{ month }}">
-          <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
-          <input type="hidden" name="selected_day" value="{{ selected_day }}">
-          <button
-            type="submit"
-            class="check-btn {% if item.is_done %}{% if item.kind == 'income' %}is-checked-income{% else %}is-checked-expense{% endif %}{% endif %}"
-            aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como {% if item.kind == 'income' %}recebido{% else %}pago{% endif %}">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-          </button>
-        </form>
-        <button
-          type="button"
-          class="node-row-main"
-          hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
-          hx-target="#dialog-content"
-          hx-swap="innerHTML">
-          <span class="node-row-title">
-            {{ item.title }}
-            {% if item.installment_label %}<span class="mini-tag is-rose">{{ item.installment_label }}</span>{% endif %}
-            {% if item.has_month_amount_override %}<span class="mini-tag is-amber">Ajustado</span>{% endif %}
-          </span>
-          <span class="node-row-meta">
-            {{ item.category }} · {{ item.owner_label }} ·
-            {% if item.is_done %}
-              {% if item.kind == 'income' %}Recebido{% else %}Pago{% endif %}
-            {% else %}
-              Pendente
-            {% endif %}
-            {% if item.kind == 'expense' and item.owner == 'couple' and item.paid_by_label %} · {{ item.paid_by_label }}{% endif %}
-          </span>
-        </button>
-        <span class="node-row-val tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
-          {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
-        </span>
-      </li>
+        {{ entry_row(
+          item,
+          month,
+          filter_mode,
+          selected_day,
+          total_income|default(0),
+          total_expenses|default(0),
+          show_owner=true,
+          show_pct=false,
+          sign_prefix=true,
+          macro_filter=macro_filter|default(''),
+          status_filter=status_filter|default('all'),
+          search_q=search_q|default(''),
+          history_months=history_months|default(6),
+          p1_name=settings.partner1_name if settings is defined else 'P1',
+          p2_name=settings.partner2_name if settings is defined else 'P2'
+        ) }}
       {% endfor %}
     </ul>
     {% elif selected_day_hidden_count > 0 %}

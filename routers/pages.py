@@ -18,8 +18,15 @@ from repositories.goals import fetch_goals_for_month
 from repositories.notes import fetch_notes
 from repositories.settings import get_settings
 from routers.web import maybe_set_push_url, templates
-from services.finance import build_history_series, build_workspace_context
-from services.formatting import format_brl, month_label_short, owner_label, valid_month
+from services.finance import build_day_panel_context, build_history_series, build_workspace_context
+from services.formatting import (
+    format_brl,
+    money_decimal,
+    month_label_short,
+    normalize_search_text,
+    owner_label,
+    valid_month,
+)
 
 router = APIRouter()
 
@@ -57,6 +64,29 @@ def index(
     return templates.TemplateResponse(request, "index.html", ctx)
 
 
+@router.get("/financas", response_class=HTMLResponse)
+def financas_page(
+    request: Request,
+    month: str | None = Query(default=None),
+    filter: str = Query(default="all"),
+    day: int | None = Query(default=None),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: int = Query(default=6),
+) -> HTMLResponse:
+    return index(
+        request=request,
+        month=month,
+        filter=filter,
+        day=day,
+        macro=macro,
+        status=status,
+        q=q,
+        h=h,
+    )
+
+
 @router.get("/workspace", response_class=HTMLResponse)
 def workspace_partial(
     request: Request,
@@ -92,10 +122,10 @@ def calendar_day_partial(
     status: str = Query(default="all"),
     q: str = Query(default=""),
 ) -> HTMLResponse:
-    ctx = build_workspace_context(
+    ctx = build_day_panel_context(
         valid_month(month),
-        filter,
         day,
+        filter,
         macro_filter=macro,
         status_filter=status,
         search_q=q,
@@ -117,6 +147,43 @@ def history_partial(
     )
 
 
+def _build_search_context(target_month: str, q: str) -> dict:
+    q_norm = normalize_search_text(q)
+    goal_results: list[dict] = []
+    note_results: list[dict] = []
+    category_results: list[dict] = []
+    with db_session() as conn:
+        settings = get_settings(conn)
+        results = search_entries(conn, q, limit=30) if (q.strip() and q_norm) else []
+        if q.strip() and q_norm:
+            for g in fetch_goals_for_month(conn, target_month):
+                hay = normalize_search_text(f"{g.get('title', '')} {g.get('notes', '')}")
+                if q_norm in hay:
+                    g["owner_label"] = owner_label(g["owner"], settings)
+                    goal_results.append(g)
+            for n in fetch_notes(conn):
+                hay = normalize_search_text(f"{n.get('text', '')} {n.get('kind', '')}")
+                if q_norm in hay:
+                    n["owner_label"] = owner_label(n["owner"], settings)
+                    note_results.append(n)
+            for c in fetch_categories(conn):
+                hay = normalize_search_text(f"{c.get('name', '')} {c.get('macro_name') or ''}")
+                if q_norm in hay:
+                    category_results.append(c)
+    for item in results:
+        item["owner_label"] = owner_label(item["owner"], settings)
+        item["start_label"] = month_label_short(item["start_month"])
+    return {
+        "month": target_month,
+        "q": q,
+        "results": results,
+        "goal_results": goal_results,
+        "note_results": note_results,
+        "category_results": category_results,
+        "settings": settings,
+    }
+
+
 @router.get("/modal/search", response_class=HTMLResponse)
 def modal_search(
     request: Request,
@@ -124,16 +191,10 @@ def modal_search(
     q: str = Query(default=""),
 ) -> HTMLResponse:
     target_month = valid_month(month)
-    with db_session() as conn:
-        settings = get_settings(conn)
-        results = search_entries(conn, q, limit=30) if q.strip() else []
-    for item in results:
-        item["owner_label"] = owner_label(item["owner"], settings)
-        item["start_label"] = month_label_short(item["start_month"])
     return templates.TemplateResponse(
         request,
         "partials/search_modal.html",
-        {"month": target_month, "q": q, "results": results, "settings": settings},
+        _build_search_context(target_month, q),
     )
 
 
@@ -144,16 +205,10 @@ def search_results_partial(
     q: str = Query(default=""),
 ) -> HTMLResponse:
     target_month = valid_month(month)
-    with db_session() as conn:
-        settings = get_settings(conn)
-        results = search_entries(conn, q, limit=30) if q.strip() else []
-    for item in results:
-        item["owner_label"] = owner_label(item["owner"], settings)
-        item["start_label"] = month_label_short(item["start_month"])
     return templates.TemplateResponse(
         request,
         "partials/search_results.html",
-        {"month": target_month, "q": q, "results": results, "settings": settings},
+        _build_search_context(target_month, q),
     )
 
 
@@ -173,6 +228,7 @@ def modal_backup(
         {
             "month": valid_month(month),
             "db_in_onedrive": config.is_onedrive_path(),
+            "db_filename": config.DB_PATH.name,
             "error_message": "",
             "success_message": "",
         },
@@ -219,6 +275,7 @@ async def restore_backup_route(
             {
                 "month": target_month,
                 "db_in_onedrive": config.is_onedrive_path(),
+                "db_filename": config.DB_PATH.name,
                 "error_message": err,
                 "success_message": "",
             },
@@ -229,7 +286,8 @@ async def restore_backup_route(
         return resp
 
     ctx = build_workspace_context(target_month)
-    ctx["cat_notice"] = "Backup restaurado com sucesso."
+    ctx["cat_notice"] = ""
+    ctx["global_notice"] = "Backup restaurado com sucesso."
     resp = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     resp.headers["HX-Trigger"] = "closeModal"
     return resp
@@ -243,7 +301,13 @@ def export_csv(
     target_month = valid_month(month)
     with db_session() as conn:
         settings = get_settings(conn)
-        entries = fetch_entries_for_month(conn, target_month)
+        if scope == "full":
+            entries = [
+                dict(r)
+                for r in conn.execute("SELECT * FROM entries ORDER BY start_month, due_day, id").fetchall()
+            ]
+        else:
+            entries = fetch_entries_for_month(conn, target_month)
         goals = fetch_goals_for_month(conn, target_month)
         macros = fetch_macros(conn)
         categories = fetch_categories(conn)
@@ -271,22 +335,35 @@ def export_csv(
     )
     for item in entries:
         kind_pt = "Entrada" if item["kind"] == "income" else "Gasto"
-        status_pt = ("Recebido" if item["kind"] == "income" else "Pago") if item["is_done"] else "Pendente"
-        paid_by_pt = owner_label(item["effective_paid_by"], settings) if item.get("effective_paid_by") else ""
+        if scope == "full":
+            row_month = item["start_month"]
+            row_day = f"{int(item['due_day']):02d}"
+            inst_total = item.get("installment_total")
+            inst_label = f"{inst_total}x" if inst_total and int(inst_total) >= 2 else ""
+            paid_by_pt = owner_label(item["default_paid_by"], settings) if item.get("default_paid_by") else ""
+            override_pt = "Não"
+            status_pt = "Ativo"
+        else:
+            row_month = target_month
+            row_day = f"{item['display_day']:02d}"
+            inst_label = item["installment_label"]
+            paid_by_pt = owner_label(item["effective_paid_by"], settings) if item.get("effective_paid_by") else ""
+            override_pt = "Sim" if item["has_month_amount_override"] else "Não"
+            status_pt = ("Recebido" if item["kind"] == "income" else "Pago") if item["is_done"] else "Pendente"
         writer.writerow(
             [
-                target_month,
-                f"{item['display_day']:02d}",
+                row_month,
+                row_day,
                 kind_pt,
                 sanitize_csv_cell(item["title"]),
                 sanitize_csv_cell(item["category"]),
                 sanitize_csv_cell(owner_label(item["owner"], settings)),
-                f"{item['amount']:.2f}".replace(".", ","),
+                f"{money_decimal(item['amount']):.2f}".replace(".", ","),
                 "Mensal" if item["is_recurring"] else "Avulso",
                 sanitize_csv_cell(item["card_name"] if item["payment_method"] == "card" else ""),
-                sanitize_csv_cell(item["installment_label"]),
+                sanitize_csv_cell(inst_label),
                 sanitize_csv_cell(paid_by_pt),
-                "Sim" if item["has_month_amount_override"] else "Não",
+                override_pt,
                 status_pt,
                 sanitize_csv_cell(item["notes"]),
             ]

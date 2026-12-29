@@ -7,16 +7,18 @@ from core.config import DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES
 from repositories.connection import db_session
 
 
-def ensure_category(conn: sqlite3.Connection, name: str) -> None:
+def ensure_category(conn: sqlite3.Connection, name: str) -> int:
     clean = name.strip()
     if not clean:
-        return
+        raise ValueError("Nome de categoria vazio.")
     row = conn.execute("SELECT id FROM categories WHERE LOWER(name) = LOWER(?)", (clean,)).fetchone()
-    if not row:
-        conn.execute(
-            "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, NULL, 0.0)",
-            (clean,),
-        )
+    if row:
+        return int(row["id"])
+    cur = conn.execute(
+        "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, NULL, 0.0)",
+        (clean,),
+    )
+    return int(cur.lastrowid)
 
 
 def fetch_macros(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -27,6 +29,7 @@ def fetch_macros(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     for r in rows:
         item = dict(r)
         item["includes_goals"] = bool(item["includes_goals"])
+        item["is_essential"] = bool(item.get("is_essential"))
         out.append(item)
     return out
 
@@ -39,6 +42,7 @@ def fetch_categories(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             c.name,
             c.macro_id,
             c.target_pct,
+            c.allow_rollover,
             m.name AS macro_name,
             m.color_key AS macro_color
         FROM categories c
@@ -46,7 +50,12 @@ def fetch_categories(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         ORDER BY c.name COLLATE NOCASE
         """
     ).fetchall()
-    return [dict(r) for r in rows]
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["allow_rollover"] = bool(item.get("allow_rollover"))
+        out.append(item)
+    return out
 
 
 def fetch_category_budgets(conn: sqlite3.Connection) -> dict[str, float]:
@@ -154,19 +163,26 @@ def count_all_entries_by_category(conn: sqlite3.Connection) -> dict[str, int]:
     return {r["k"]: int(r["cnt"]) for r in rows}
 
 
-def create_macro(name: str, target_pct: float, color_key: str, includes_goals: bool) -> int:
+def create_macro(
+    name: str,
+    target_pct: float,
+    color_key: str,
+    includes_goals: bool,
+    is_essential: bool = False,
+) -> int:
     with db_session() as conn:
         max_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM macro_categories").fetchone()[0]
         cur = conn.execute(
             """
-            INSERT INTO macro_categories (name, target_pct, color_key, includes_goals, sort_order)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO macro_categories (name, target_pct, color_key, includes_goals, is_essential, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 name.strip(),
                 round(float(target_pct), 1),
                 color_key,
                 1 if includes_goals else 0,
+                1 if is_essential else 0,
                 int(max_order) + 1,
             ),
         )
@@ -180,15 +196,23 @@ def update_macro(
     target_pct: float,
     color_key: str,
     includes_goals: bool,
+    is_essential: bool = False,
 ) -> bool:
     with db_session() as conn:
         cur = conn.execute(
             """
             UPDATE macro_categories
-            SET name = ?, target_pct = ?, color_key = ?, includes_goals = ?
+            SET name = ?, target_pct = ?, color_key = ?, includes_goals = ?, is_essential = ?
             WHERE id = ?
             """,
-            (name.strip(), round(float(target_pct), 1), color_key, 1 if includes_goals else 0, macro_id),
+            (
+                name.strip(),
+                round(float(target_pct), 1),
+                color_key,
+                1 if includes_goals else 0,
+                1 if is_essential else 0,
+                macro_id,
+            ),
         )
         return cur.rowcount > 0
 
@@ -217,18 +241,30 @@ def delete_macro(macro_id: int) -> bool:
         return cur.rowcount > 0
 
 
-def create_category(name: str, macro_id: int | None, target_pct: float) -> int:
+def create_category(
+    name: str,
+    macro_id: int | None,
+    target_pct: float,
+    allow_rollover: bool = False,
+) -> int:
     rounded = round(max(0.0, float(target_pct)), 1)
     clean = name.strip()
     with db_session() as conn:
         cur = conn.execute(
-            "INSERT INTO categories (name, macro_id, target_pct) VALUES (?, ?, ?)",
-            (clean, macro_id, rounded),
+            "INSERT INTO categories (name, macro_id, target_pct, allow_rollover) VALUES (?, ?, ?, ?)",
+            (clean, macro_id, rounded, 1 if allow_rollover else 0),
         )
         return int(cur.lastrowid)
 
 
-def update_category(cat_id: int, *, name: str, macro_id: int | None, target_pct: float) -> bool:
+def update_category(
+    cat_id: int,
+    *,
+    name: str,
+    macro_id: int | None,
+    target_pct: float,
+    allow_rollover: bool = False,
+) -> bool:
     clean = name.strip()
     rounded = round(max(0.0, float(target_pct)), 1)
     with db_session() as conn:
@@ -237,8 +273,8 @@ def update_category(cat_id: int, *, name: str, macro_id: int | None, target_pct:
             return False
         old_name = old["name"]
         conn.execute(
-            "UPDATE categories SET name = ?, macro_id = ?, target_pct = ? WHERE id = ?",
-            (clean, macro_id, rounded, cat_id),
+            "UPDATE categories SET name = ?, macro_id = ?, target_pct = ?, allow_rollover = ? WHERE id = ?",
+            (clean, macro_id, rounded, 1 if allow_rollover else 0, cat_id),
         )
         if old_name != clean:
             conn.execute(
@@ -262,10 +298,10 @@ def delete_category(cat_id: int, move_to_name: str | None = None) -> tuple[bool,
             target = (move_to_name or "").strip()
             if not target or target.lower() == old_name.lower():
                 return False, int(cnt)
-            ensure_category(conn, target)
+            target_id = ensure_category(conn, target)
             conn.execute(
-                "UPDATE entries SET category = ? WHERE kind = 'expense' AND LOWER(category) = LOWER(?)",
-                (target, old_name),
+                "UPDATE entries SET category = ?, category_id = ? WHERE kind = 'expense' AND LOWER(category) = LOWER(?)",
+                (target, target_id, old_name),
             )
         conn.execute("DELETE FROM categories WHERE id = ?", (cat_id,))
         return True, 0

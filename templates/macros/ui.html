@@ -10,12 +10,16 @@
 </svg>
 {%- endmacro %}
 
-{% macro entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=false, show_pct=true, sign_prefix=false) -%}
+{% macro entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=false, show_pct=true, sign_prefix=false, macro_filter="", status_filter="all", search_q="", history_months=6, p1_name="P1", p2_name="P2") -%}
 <li class="node-row {% if item.is_done %}is-done{% endif %}">
   <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
     <input type="hidden" name="month" value="{{ month }}">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="h" value="{{ history_months }}">
     <button
       type="submit"
       class="check-btn {% if item.is_done %}{% if item.kind == 'income' %}is-checked-income{% else %}is-checked-expense{% endif %}{% endif %}"
@@ -26,30 +30,65 @@
       </svg>
     </button>
   </form>
-  <button
-    type="button"
-    class="node-row-main"
-    hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
-    hx-target="#dialog-content"
-    hx-swap="innerHTML">
-    <span class="node-row-title">
-      {{ item.title }}
-      {% if item.installment_label %}
-      <span class="mini-tag is-rose">{{ item.installment_label }}</span>
-      {% elif item.payment_method == 'card' %}
-      <span class="mini-tag">{{ item.card_name or 'Cartão' }}</span>
+  <div class="node-row-content">
+    <button
+      type="button"
+      class="node-row-main"
+      hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&macro={{ macro_filter|urlencode }}&status={{ status_filter|urlencode }}&q={{ search_q|urlencode }}&h={{ history_months }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      <span class="node-row-title">
+        {{ item.title }}
+        {% if item.installment_label %}
+        <span class="mini-tag is-rose">{{ item.installment_label }}</span>
+        {% elif item.payment_method == 'card' %}
+        <span class="mini-tag">{{ item.card_name or 'Cartão' }}</span>
+        {% endif %}
+        {% if item.has_month_amount_override %}
+        <span class="mini-tag is-amber" title="Valor ajustado apenas neste mês">Ajustado</span>
+        {% endif %}
+      </span>
+      <span class="node-row-meta tabular">
+        Dia {{ "%02d"|format(item.display_day) }} ·
+        {% if show_owner %}{{ item.owner_label }}{% else %}{{ item.category }}{% endif %}
+        {% if item.is_recurring and not item.installment_label %} · Mensal{% elif not item.installment_label %} · Avulso{% endif %}
+      </span>
+    </button>
+    {% if item.kind == 'expense' and item.owner == 'couple' %}
+      {% set cur_pb = item.effective_paid_by or '' %}
+      {% if cur_pb == '' %}
+        {% set next_pb = 'p1' %}
+        {% set next_pb_label = p1_name %}
+      {% elif cur_pb == 'p1' %}
+        {% set next_pb = 'p2' %}
+        {% set next_pb_label = p2_name %}
+      {% elif cur_pb == 'p2' %}
+        {% set next_pb = 'couple' %}
+        {% set next_pb_label = 'Conjunta' %}
+      {% else %}
+        {% set next_pb = '' %}
+        {% set next_pb_label = 'não definido' %}
       {% endif %}
-      {% if item.has_month_amount_override %}
-      <span class="mini-tag is-amber" title="Valor ajustado apenas neste mês">Ajustado</span>
-      {% endif %}
-    </span>
-    <span class="node-row-meta tabular">
-      Dia {{ "%02d"|format(item.display_day) }} ·
-      {% if show_owner %}{{ item.owner_label }}{% else %}{{ item.category }}{% endif %}
-      {% if item.is_recurring and not item.installment_label %} · Mensal{% elif not item.installment_label %} · Avulso{% endif %}
-      {% if item.kind == 'expense' and item.owner == 'couple' and item.paid_by_label %} · Pago: {{ item.paid_by_label }}{% endif %}
-    </span>
-  </button>
+      {% set pb_display = item.paid_by_label or (p1_name if cur_pb == 'p1' else (p2_name if cur_pb == 'p2' else ('Conjunta' if cur_pb == 'couple' else ''))) %}
+      <form hx-post="/entries/{{ item.id }}/paid-by" hx-target="#workspace" hx-swap="innerHTML" style="display:inline-flex;">
+        <input type="hidden" name="paid_by" value="{{ next_pb }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+        <input type="hidden" name="selected_day" value="{{ selected_day }}">
+        <input type="hidden" name="macro" value="{{ macro_filter }}">
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <input type="hidden" name="q" value="{{ search_q }}">
+        <input type="hidden" name="h" value="{{ history_months }}">
+        <button
+          type="submit"
+          class="paid-by-pill {% if cur_pb %}is-set{% endif %}"
+          aria-label="Definir pagador de {{ item.title }} como {{ next_pb_label }}"
+          title="Clique para alternar pagador (próximo: {{ next_pb_label }})">
+          {% if pb_display %}Pago: {{ pb_display }}{% else %}+ pagador{% endif %}
+        </button>
+      </form>
+    {% endif %}
+  </div>
   <div class="node-row-amount tabular">
     <span class="node-row-val money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
       {% if sign_prefix %}{% if item.kind == 'income' %}+{% else %}-{% endif %}{% endif %}{{ item.amount|brl }}
@@ -122,7 +161,7 @@
 </article>
 {%- endmacro %}
 
-{% macro category_row(ch, is_ungrouped, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro) -%}
+{% macro category_row(ch, is_ungrouped, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro, macro_filter="", status_filter="all", search_q="", history_months=6) -%}
 <li class="catmgr-row {% if is_ungrouped %}is-card-item{% endif %}" x-data="{ editCat: false, delCat: false }">
   <div class="catmgr-row-top">
     <div style="min-width:0;flex:1;">
@@ -143,6 +182,10 @@
       <input type="hidden" name="month" value="{{ month }}">
       <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
       <input type="hidden" name="selected_day" value="{{ selected_day }}">
+      <input type="hidden" name="macro" value="{{ macro_filter }}">
+      <input type="hidden" name="status" value="{{ status_filter }}">
+      <input type="hidden" name="q" value="{{ search_q }}">
+      <input type="hidden" name="h" value="{{ history_months }}">
       <select
         name="macro_id"
         aria-label="Agrupar {{ ch.name }} em"
@@ -180,6 +223,10 @@
     <input type="hidden" name="month" value="{{ month }}">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="h" value="{{ history_months }}">
     <input name="name" type="text" maxlength="40" value="{{ ch.name }}" required aria-label="Nome" class="field-input" style="min-height:34px;font-size:0.84rem;">
     <select name="macro_id" aria-label="Macrocategoria" class="field-input" style="min-height:34px;font-size:0.84rem;">
       <option value="">Sem macro</option>
@@ -200,7 +247,7 @@
       {% set other_cats = managed_categories|rejectattr('id', 'equalto', ch.id)|list %}
       {% if other_cats %}
       <form
-        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months }}"
         hx-target="#workspace"
         hx-swap="innerHTML"
         style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;"
@@ -232,7 +279,7 @@
         type="button"
         class="btn btn-sm"
         style="background:var(--red);color:#fff;"
-        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months }}"
         hx-params="none"
         hx-target="#workspace"
         hx-swap="innerHTML">Confirmar</button>

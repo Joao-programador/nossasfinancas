@@ -7,16 +7,16 @@ Toda feature relevante ou mudança estrutural segue as 4 fases:
 1. **Discuss:** Alinhar requisitos, regras de negócio e escopo com o usuário (sem escrever código).
 2. **Plan:** Atualizar `.planning/STATE.md` e `.planning/ROADMAP.md`, produzir plano claro (`implementation_plan.md` em tarefas complexas) e aguardar aprovação explícita.
 3. **Execute:** Implementar em blocos atômicos, mantendo `task.md` ou passos atualizados e commitando em Git com mensagens semânticas (`feat:`, `fix:`, `docs:`, `perf:`).
-4. **Verify:** Rodar sintaxe, suíte `verify_app.py`, checar integridade do `financas.db`, manter servidor local em `http://127.0.0.1:8000` e atualizar `.planning/STATE.md`.
+4. **Verify:** Rodar sintaxe, suíte `tests/test_app.py`, checar integridade do `financas.db`, manter servidor local em `http://127.0.0.1:8000` e atualizar `.planning/STATE.md`.
 
 ## 2. Stack Estrita (Zero Node.js)
 - **Proibido:** Node.js, NPM, Yarn, Bun, `package.json`, bundlers JS, React, Next.js, Vue, Svelte, Angular.
-- **Permitido:** Python (`fastapi`, `uvicorn`, `jinja2`, `python-multipart`), SQLite nativo, HTMX CDN, Alpine.js CDN, GSAP CDN, CSS nativo (`static/app.css`) e, se necessário no futuro, Tailwind Standalone CLI.
+- **Permitido:** Python (`fastapi`, `uvicorn`, `jinja2`, `python-multipart`), SQLite nativo, HTMX/Alpine.js/GSAP vendorizados localmente em `static/vendor/`, fontes locais em `static/vendor/fonts.css`, CSS nativo (`static/app.css`) e, se necessário no futuro, Tailwind Standalone CLI.
 
 ## 3. Banco de Dados e Dados Reais
 - `financas.db` **nunca** deve ser commitado no Git (protegido em `.gitignore`).
 - Alterações de esquema devem ser sempre **idempotentes e não destrutivas** (`CREATE TABLE IF NOT EXISTS`, checagem de colunas via `PRAGMA table_info(...)` antes de `ALTER TABLE`, `INSERT OR IGNORE`).
-- Testes automatizados devem usar sempre um **diretório temporário** (`tempfile.TemporaryDirectory`) sobrescrevendo `db.DB_PATH`, nunca escrevendo dados falsos no banco real do casal.
+- Testes automatizados devem usar sempre um **diretório temporário** (`tempfile.TemporaryDirectory`) sobrescrevendo `core.config.DB_PATH`, nunca escrevendo dados falsos no banco real do casal.
 - Não imprimir valores ou nomes privados do `financas.db` real em logs ou documentação pública.
 
 ## 4. Qualidade de Interface (`antislop` + `impeccable`)

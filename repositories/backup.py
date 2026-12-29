@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from core.config import LATEST_SCHEMA_VERSION
+from repositories.categories import ensure_category
 from repositories.connection import create_backup_snapshot, db_session
 
 
@@ -17,6 +18,13 @@ BACKUP_TABLES = (
     "goals",
     "goal_months",
     "notes_plan",
+    "settlements",
+    "month_closures",
+    "undo_history",
+    "dismissed_alerts",
+    "entry_templates",
+    "tags",
+    "entry_tags",
 )
 
 
@@ -39,6 +47,15 @@ def _validate_backup_payload(payload: Any) -> tuple[dict[str, list[dict[str, Any
         return None, "O arquivo enviado não é um objeto JSON válido."
     if payload.get("app") != "nossas-financas":
         return None, "Este JSON não parece ser um backup do Nossas Finanças."
+    schema_version = payload.get("schema_version")
+    if schema_version is not None:
+        if not isinstance(schema_version, int) or isinstance(schema_version, bool):
+            return None, "Versão de esquema inválida no backup."
+        if schema_version > LATEST_SCHEMA_VERSION:
+            return (
+                None,
+                f"Backup da versão v{schema_version} é mais recente que a versão suportada (v{LATEST_SCHEMA_VERSION}).",
+            )
     tables = payload.get("tables")
     if not isinstance(tables, dict):
         return None, "Estrutura de backup inválida (bloco 'tables' ausente)."
@@ -61,6 +78,12 @@ def restore_full_backup(payload: Any) -> tuple[bool, str, dict[str, int]]:
         for table in reversed(BACKUP_TABLES):
             conn.execute(f"DELETE FROM {table}")
 
+        has_seq = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'"
+        ).fetchone()
+        if has_seq:
+            conn.execute("DELETE FROM sqlite_sequence")
+
         for table in BACKUP_TABLES:
             rows = tables.get(table, [])
             if not isinstance(rows, list):
@@ -82,6 +105,18 @@ def restore_full_backup(payload: Any) -> tuple[bool, str, dict[str, int]]:
                 )
                 inserted += 1
             counts[table] = inserted
+
+        # Garante categorias e category_id para despesas (compatibilidade com backups v2)
+        exp_rows = conn.execute(
+            "SELECT id, category, category_id FROM entries WHERE kind = 'expense'"
+        ).fetchall()
+        for r in exp_rows:
+            cat_name = str(r["category"] or "").strip()
+            if not cat_name:
+                continue
+            cat_id = ensure_category(conn, cat_name)
+            if r["category_id"] is None:
+                conn.execute("UPDATE entries SET category_id = ? WHERE id = ?", (cat_id, int(r["id"])))
 
         # Garante linha unica em settings se backup vier sem ela
         conn.execute(

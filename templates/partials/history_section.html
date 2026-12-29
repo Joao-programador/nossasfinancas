@@ -37,13 +37,13 @@
         <rect x="{{ pt.gx - 4 }}" y="4" width="{{ (36 if history.months_count == 12 else 56) - 2 }}" height="{{ history.chart_h - 6 }}" rx="8" fill="#fbeaf0" fill-opacity="0.72"></rect>
         {% endif %}
         <rect x="{{ pt.inc_x }}" y="{{ pt.inc_y }}" width="{{ pt.bw }}" height="{{ pt.inc_h }}" rx="3" fill="#1b664a">
-          <title>{{ pt.label_short }} Entradas: {{ pt.income|brl }}</title>
+          <title data-raw-title="{{ pt.label_short }} Entradas: {{ pt.income|brl }}">{{ pt.label_short }} Entradas: {{ pt.income|brl }}</title>
         </rect>
         <rect x="{{ pt.exp_x }}" y="{{ pt.exp_y }}" width="{{ pt.bw }}" height="{{ pt.exp_h }}" rx="3" fill="#ae2335">
-          <title>{{ pt.label_short }} Gastos: {{ pt.expenses|brl }}</title>
+          <title data-raw-title="{{ pt.label_short }} Gastos: {{ pt.expenses|brl }}">{{ pt.label_short }} Gastos: {{ pt.expenses|brl }}</title>
         </rect>
         <rect x="{{ pt.gol_x }}" y="{{ pt.gol_y }}" width="{{ pt.bw }}" height="{{ pt.gol_h }}" rx="3" fill="#b5305e">
-          <title>{{ pt.label_short }} Objetivos: {{ pt.goals|brl }}</title>
+          <title data-raw-title="{{ pt.label_short }} Objetivos: {{ pt.goals|brl }}">{{ pt.label_short }} Objetivos: {{ pt.goals|brl }}</title>
         </rect>
         <text
           x="{{ pt.label_x }}"
@@ -63,28 +63,28 @@
     <div class="history-kpi">
       <span class="hub-metric-label">Entradas ({{ c.prev_label }} -> {{ c.cur_label }})</span>
       <span class="history-kpi-val money-mask text-green">{{ c.income.cur|brl }}</span>
-      <span class="history-kpi-diff {% if c.income.diff >= 0 %}text-green{% else %}text-red{% endif %}">
+      <span class="history-kpi-diff money-mask {% if c.income.diff >= 0 %}text-green{% else %}text-red{% endif %}">
         {{ c.income.diff|brl(show_sign=true) }}{% if c.income.pct is not none %} ({{ '%+.1f'|format(c.income.pct)|replace('.', ',') }}%){% endif %}
       </span>
     </div>
     <div class="history-kpi">
       <span class="hub-metric-label">Gastos ({{ c.prev_label }} -> {{ c.cur_label }})</span>
       <span class="history-kpi-val money-mask text-red">{{ c.expenses.cur|brl }}</span>
-      <span class="history-kpi-diff {% if c.expenses.diff <= 0 %}text-green{% else %}text-red{% endif %}">
+      <span class="history-kpi-diff money-mask {% if c.expenses.diff <= 0 %}text-green{% else %}text-red{% endif %}">
         {{ c.expenses.diff|brl(show_sign=true) }}{% if c.expenses.pct is not none %} ({{ '%+.1f'|format(c.expenses.pct)|replace('.', ',') }}%){% endif %}
       </span>
     </div>
     <div class="history-kpi">
       <span class="hub-metric-label">Objetivos ({{ c.prev_label }} -> {{ c.cur_label }})</span>
       <span class="history-kpi-val money-mask text-rose">{{ c.goals.cur|brl }}</span>
-      <span class="history-kpi-diff {% if c.goals.diff >= 0 %}text-green{% else %}text-muted{% endif %}">
+      <span class="history-kpi-diff money-mask {% if c.goals.diff >= 0 %}text-green{% else %}text-muted{% endif %}">
         {{ c.goals.diff|brl(show_sign=true) }}{% if c.goals.pct is not none %} ({{ '%+.1f'|format(c.goals.pct)|replace('.', ',') }}%){% endif %}
       </span>
     </div>
     <div class="history-kpi">
       <span class="hub-metric-label">Livre após objetivos</span>
       <span class="history-kpi-val money-mask {% if c.free.cur >= 0 %}text-green{% else %}text-red{% endif %}">{{ c.free.cur|brl }}</span>
-      <span class="history-kpi-diff {% if c.free.diff >= 0 %}text-green{% else %}text-red{% endif %}">
+      <span class="history-kpi-diff money-mask {% if c.free.diff >= 0 %}text-green{% else %}text-red{% endif %}">
         {{ c.free.diff|brl(show_sign=true) }}
       </span>
     </div>

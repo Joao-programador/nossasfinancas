@@ -10,8 +10,8 @@ from core.config import MONTH_NAMES, MONTH_NAMES_SHORT
 
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 STRICT_NUM_RE = re.compile(r"^\d+(\.\d+)?$")
-BR_THOUSANDS_ONLY_RE = re.compile(r"^\d{1,3}(\.\d{3})+$")
-COMMA_MULTI_THOUSANDS_RE = re.compile(r"^\d{1,3}(,\d{3}){2,}$")
+BR_THOUSANDS_ONLY_RE = re.compile(r"^[1-9]\d{0,2}(\.\d{3})+$")
+COMMA_MULTI_THOUSANDS_RE = re.compile(r"^[1-9]\d{0,2}(,\d{3}){2,}$")
 MAX_AMOUNT = Decimal("99999999.00")
 
 
@@ -166,6 +166,68 @@ def slugify_ascii(text: str) -> str:
     norm = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
     return slug or "cat"
+
+
+def normalize_search_text(text: str | None) -> str:
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return stripped.lower().strip()
+
+
+def escape_like(term: str) -> str:
+    if not term:
+        return ""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def format_hours_of_life(amount: float | Decimal, settings: dict) -> str:
+    amt = money_decimal(amount)
+    if amt <= Decimal("0.00") or not settings:
+        return ""
+    try:
+        p1_h = Decimal(str(settings.get("p1_weekly_hours") or 0))
+        p2_h = Decimal(str(settings.get("p2_weekly_hours") or 0))
+    except (InvalidOperation, ValueError):
+        return ""
+    weekly_hours = p1_h + p2_h
+    if weekly_hours <= Decimal("0"):
+        return ""
+    if settings.get("total_income"):
+        monthly_income = money_decimal(settings.get("total_income"))
+    elif settings.get("monthly_income"):
+        monthly_income = money_decimal(settings.get("monthly_income"))
+    else:
+        p1_inc = money_decimal(
+            settings.get("p1_monthly_income")
+            or settings.get("p1_income")
+            or 0
+        )
+        p2_inc = money_decimal(
+            settings.get("p2_monthly_income")
+            or settings.get("p2_income")
+            or 0
+        )
+        monthly_income = p1_inc + p2_inc
+    if monthly_income <= Decimal("0.00"):
+        return ""
+    monthly_hours = weekly_hours * (Decimal("52") / Decimal("12"))
+    if monthly_hours <= Decimal("0"):
+        return ""
+    hourly_rate = monthly_income / monthly_hours
+    if hourly_rate <= Decimal("0"):
+        return ""
+    hours = (amt / hourly_rate).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    if hours < Decimal("0.1"):
+        return "< 0,1h"
+    if hours >= Decimal("10"):
+        rounded = hours.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        return f"~{int(rounded)}h"
+    text = f"{hours:.1f}".replace(".", ",")
+    if text.endswith(",0"):
+        text = text[:-2]
+    return f"~{text}h"
 
 
 def current_month_str() -> str:

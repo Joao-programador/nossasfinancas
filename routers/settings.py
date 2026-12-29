@@ -12,7 +12,7 @@ from repositories.settings import (
     update_settings,
     update_split_mode,
 )
-from routers.web import templates
+from routers.web import parse_history_months, templates
 from services.finance import build_workspace_context
 from services.formatting import month_label_short, valid_month
 
@@ -25,6 +25,10 @@ def modal_settings(
     month: str | None = Query(default=None),
     filter: str = Query(default="all"),
     day: int | None = Query(default=None),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     with db_session() as conn:
@@ -37,6 +41,10 @@ def modal_settings(
             "month": target_month,
             "month_label_short": month_label_short(target_month),
             "filter_mode": filter,
+            "macro_filter": macro,
+            "status_filter": status,
+            "search_q": q,
+            "history_months": parse_history_months(h),
             "selected_day": day or 1,
             "settings": {
                 **settings,
@@ -60,6 +68,10 @@ def update_settings_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     errors: dict[str, str] = {}
     p1 = partner1_name.strip()
@@ -85,6 +97,7 @@ def update_settings_route(
             errors["custom_p1_pct"] = "Digite um percentual entre 0 e 100."
 
     target_month = valid_month(view_month)
+    hist_months = parse_history_months(h)
     if errors:
         resp = templates.TemplateResponse(
             request,
@@ -93,6 +106,10 @@ def update_settings_route(
                 "month": target_month,
                 "month_label_short": month_label_short(target_month),
                 "filter_mode": filter_mode,
+                "macro_filter": macro,
+                "status_filter": status,
+                "search_q": q,
+                "history_months": hist_months,
                 "selected_day": selected_day or 1,
                 "settings": {
                     "partner1_name": p1,
@@ -119,7 +136,15 @@ def update_settings_route(
         update_settings(p1, p2, mode, round(pct, 1))
         clear_month_split_override(target_month)
 
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -133,6 +158,10 @@ def quick_split_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     mode = split_mode if split_mode in ("proportional", "equal", "custom") else "proportional"
@@ -143,7 +172,15 @@ def quick_split_route(
     else:
         update_split_mode(mode)
         clear_month_split_override(target_month)
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -153,10 +190,22 @@ def reset_month_split_route(
     month: str = Query(""),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clear_month_split_override(target_month)
-    ctx = build_workspace_context(target_month, filter, day)
+    ctx = build_workspace_context(
+        target_month,
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response

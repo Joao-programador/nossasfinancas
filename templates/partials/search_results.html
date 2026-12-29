@@ -1,35 +1,110 @@
 <div id="search-results">
+  {% set has_any = (results|default([])) or (goal_results|default([])) or (note_results|default([])) or (category_results|default([])) %}
   {% if results %}
-  <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
-    {% for item in results %}
-    <li class="node-row">
-      <button
-        type="button"
-        class="node-row-main"
-        hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}"
-        hx-target="#dialog-content"
-        hx-swap="innerHTML">
-        <span class="node-row-title">
-          {{ item.title }}
-          {% if item.card_name %}<span class="mini-tag">{{ item.card_name }}</span>{% endif %}
-          {% if item.installment_total %}<span class="mini-tag is-rose">{{ item.installment_total }}x</span>{% endif %}
+  <div class="search-group">
+    <h3 class="search-group-heading">Lançamentos</h3>
+    <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      {% for item in results %}
+      <li class="node-row">
+        <button
+          type="button"
+          class="node-row-main"
+          hx-get="/modal/entry/{{ item.id }}/edit?month={{ month if item.is_recurring else item.start_month }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          <span class="node-row-title">
+            {{ item.title }}
+            {% if item.card_name %}<span class="mini-tag">{{ item.card_name }}</span>{% endif %}
+            {% if item.installment_total %}<span class="mini-tag is-rose">{{ item.installment_total }}x</span>{% endif %}
+          </span>
+          <span class="node-row-meta tabular">
+            {{ item.category }} · {{ item.owner_label }} · Dia {{ "%02d"|format(item.due_day) }} · Desde {{ item.start_label }}
+          </span>
+        </button>
+        <span class="node-row-val tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
+          {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
         </span>
-        <span class="node-row-meta tabular">
-          {{ item.category }} · {{ item.owner_label }} · Dia {{ "%02d"|format(item.due_day) }} · Desde {{ item.start_label }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if goal_results|default([]) %}
+  <div class="search-group">
+    <h3 class="search-group-heading">Objetivos</h3>
+    <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      {% for g in goal_results %}
+      <li class="node-row">
+        <button
+          type="button"
+          class="node-row-main"
+          hx-get="/modal/goal/{{ g.id }}/edit?month={{ month }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          <span class="node-row-title">{{ g.title }}</span>
+          <span class="node-row-meta tabular">
+            {{ g.owner_label|default('') }}{% if g.due_label %} · Prazo: {{ g.due_label }}{% endif %}
+          </span>
+        </button>
+        <span class="node-row-val tabular money-mask text-rose">
+          {{ g.current_saved|default(0)|brl }} / {{ g.target_amount|brl }}
         </span>
-      </button>
-      <span class="node-row-val tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
-        {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
-      </span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% elif q.strip() %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if note_results|default([]) %}
+  <div class="search-group">
+    <h3 class="search-group-heading">Caderno</h3>
+    <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      {% for n in note_results %}
+      <li class="node-row">
+        <a href="#notas" class="node-row-main" style="text-decoration:none;" onclick="closeAppDialog()">
+          <span class="node-row-title">{{ n.text }}</span>
+          <span class="node-row-meta">
+            {% if n.kind == 'cut' %}Cortar{% elif n.kind == 'adjust' %}Revisar{% else %}Ideia{% endif %}
+            {% if n.owner_label %} · {{ n.owner_label }}{% endif %}
+          </span>
+        </a>
+        {% if n.estimated_saving %}
+        <span class="node-row-val tabular money-mask text-green">~{{ n.estimated_saving|brl }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if category_results|default([]) %}
+  <div class="search-group">
+    <h3 class="search-group-heading">Categorias</h3>
+    <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      {% for c in category_results %}
+      <li class="node-row">
+        <a href="#categorias" class="node-row-main" style="text-decoration:none;" onclick="closeAppDialog()">
+          <span class="node-row-title">{{ c.name }}</span>
+          <span class="node-row-meta">
+            {{ c.macro_name or 'Sem macrocategoria' }}
+          </span>
+        </a>
+        {% if c.target_pct %}
+        <span class="node-row-val tabular text-muted">{{ c.target_pct|pct }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if not has_any and q.strip() %}
   <div class="empty-zone" style="border:1px dashed var(--border);border-radius:var(--radius-sm);">
     <strong>Nada encontrado para "{{ q }}"</strong>
     <span>Tente outro nome, categoria ou cartão.</span>
   </div>
-  {% else %}
+  {% elif not has_any %}
   <div class="empty-zone" style="border:1px dashed var(--border);border-radius:var(--radius-sm);">
     <span>Digite pelo menos uma palavra para pesquisar em todos os meses cadastrados.</span>
   </div>

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 from repositories.notes import (
@@ -24,6 +24,7 @@ def create_note_route(
     kind: str = Form("cut"),
     estimated_saving: str = Form(""),
     owner: str = Form("couple"),
+    month: str = Form(""),
 ) -> HTMLResponse:
     clean_text = text.strip()
     clean_kind = kind if kind in ("cut", "adjust", "idea") else "cut"
@@ -41,6 +42,7 @@ def create_note_route(
             build_notes_context(
                 error="Escreva o que você quer cortar, revisar ou anotar.",
                 form=echo_form,
+                month=month,
             ),
             status_code=422,
         )
@@ -55,25 +57,27 @@ def create_note_route(
                 build_notes_context(
                     error="Valor estimado inválido (ex: 150 ou 150,50).",
                     form=echo_form,
+                    month=month,
                 ),
                 status_code=422,
             )
         est_val = parsed if parsed > 0 else None
 
     create_note(clean_text, clean_kind, est_val, clean_owner)
-    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context())
+    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
 
 
 @router.post("/notes/freeform", response_class=HTMLResponse)
 def save_free_notes_route(
     request: Request,
     free_notes: str = Form(""),
+    month: str = Form(""),
 ) -> HTMLResponse:
     save_free_notes(free_notes.strip()[:2000])
     return templates.TemplateResponse(
         request,
         "partials/notes_pad.html",
-        build_notes_context(saved_msg="Rascunho salvo!"),
+        build_notes_context(saved_msg="Rascunho salvo!", month=month),
     )
 
 
@@ -85,6 +89,7 @@ def update_note_route(
     kind: str = Form("cut"),
     estimated_saving: str = Form(""),
     owner: str = Form("couple"),
+    month: str = Form(""),
 ) -> HTMLResponse:
     clean_text = text.strip()[:140]
     clean_kind = kind if kind in ("cut", "adjust", "idea") else "cut"
@@ -93,7 +98,7 @@ def update_note_route(
         return templates.TemplateResponse(
             request,
             "partials/notes_list.html",
-            build_notes_context(error="O texto da anotação não pode ficar vazio."),
+            build_notes_context(error="O texto da anotação não pode ficar vazio.", month=month),
             status_code=422,
         )
     est_val: float | None = None
@@ -103,7 +108,7 @@ def update_note_route(
             return templates.TemplateResponse(
                 request,
                 "partials/notes_list.html",
-                build_notes_context(error="Valor estimado inválido ao editar anotação."),
+                build_notes_context(error="Valor estimado inválido ao editar anotação.", month=month),
                 status_code=422,
             )
         est_val = parsed if parsed > 0 else None
@@ -116,21 +121,29 @@ def update_note_route(
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Nota não encontrada.")
-    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context())
+    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
 
 
 @router.post("/notes/{note_id}/toggle", response_class=HTMLResponse)
-def toggle_note_route(request: Request, note_id: int) -> HTMLResponse:
+def toggle_note_route(
+    request: Request,
+    note_id: int,
+    month: str = Form(""),
+) -> HTMLResponse:
     res = toggle_note_done(note_id)
     if res is None:
         raise HTTPException(status_code=404, detail="Nota não encontrada.")
-    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context())
+    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
 
 
 @router.delete("/notes/{note_id}", response_class=HTMLResponse)
-def delete_note_route(request: Request, note_id: int) -> HTMLResponse:
+def delete_note_route(
+    request: Request,
+    note_id: int,
+    month: str = Query(""),
+) -> HTMLResponse:
     ok = delete_note(note_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Nota não encontrada.")
-    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context())
+    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
 

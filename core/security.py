@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+DANGEROUS_START_CHARS = ("=", "+", "-", "@")
+DANGEROUS_LEADING_WS = ("\t", "\r")
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 CSP_HEADER = (
@@ -22,19 +24,29 @@ CSP_HEADER = (
 )
 
 
+def _effective_port(scheme: str | None, port: int | None) -> int:
+    if port is not None:
+        return port
+    return 443 if (scheme or "").lower() == "https" else 80
+
+
 def _host_matches_request(origin_url: str, request: Request) -> bool:
     parsed = urlparse(origin_url)
     if not parsed.hostname:
         return False
+    try:
+        origin_port = _effective_port(parsed.scheme, parsed.port)
+        req_port = _effective_port(request.url.scheme, request.url.port)
+    except ValueError:
+        return False
     origin_host = parsed.hostname.lower()
     req_host = (request.url.hostname or "").lower()
+    if origin_port != req_port:
+        return False
     if origin_host == req_host:
         return True
     if origin_host in ALLOWED_LOCAL_HOSTS and req_host in ALLOWED_LOCAL_HOSTS:
-        req_port = request.url.port
-        origin_port = parsed.port
-        if origin_port is None or req_port is None or origin_port == req_port:
-            return True
+        return True
     return False
 
 
@@ -73,6 +85,11 @@ async def local_csrf_and_security_middleware(request: Request, call_next):
 
 def sanitize_csv_cell(value: object) -> str:
     text = "" if value is None else str(value)
-    if text and text[0] in FORMULA_PREFIXES:
+    if not text:
+        return text
+    if text[0] in DANGEROUS_LEADING_WS:
+        return "'" + text
+    stripped = text.lstrip()
+    if stripped and stripped[0] in DANGEROUS_START_CHARS:
         return "'" + text
     return text

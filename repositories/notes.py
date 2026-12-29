@@ -27,14 +27,34 @@ def fetch_note(conn: sqlite3.Connection, note_id: int) -> dict[str, Any] | None:
     return item
 
 
-def create_note(text: str, kind: str, estimated_saving: float | None, owner: str) -> int:
+def create_note(
+    text: str,
+    kind: str,
+    estimated_saving: float | None,
+    owner: str,
+    *,
+    wait_until_date: str | None = None,
+    wish_status: str | None = None,
+    decided_at: str | None = None,
+) -> int:
     with db_session() as conn:
         cur = conn.execute(
             """
-            INSERT INTO notes_plan (text, kind, estimated_saving, owner, is_done)
-            VALUES (?, ?, ?, ?, 0)
+            INSERT INTO notes_plan (
+                text, kind, estimated_saving, owner, is_done,
+                wait_until_date, wish_status, decided_at
+            )
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?)
             """,
-            (text, kind, round(estimated_saving, 2) if estimated_saving is not None else None, owner),
+            (
+                text,
+                kind,
+                round(estimated_saving, 2) if estimated_saving is not None else None,
+                owner,
+                (wait_until_date or "").strip() or None,
+                wish_status or None,
+                decided_at or None,
+            ),
         )
         return int(cur.lastrowid)
 
@@ -46,15 +66,28 @@ def update_note(
     kind: str,
     estimated_saving: float | None,
     owner: str,
+    wait_until_date: str | None = None,
+    wish_status: str | None = None,
+    decided_at: str | None = None,
 ) -> bool:
     with db_session() as conn:
         cur = conn.execute(
             """
             UPDATE notes_plan
-            SET text = ?, kind = ?, estimated_saving = ?, owner = ?
+            SET text = ?, kind = ?, estimated_saving = ?, owner = ?,
+                wait_until_date = ?, wish_status = ?, decided_at = ?
             WHERE id = ?
             """,
-            (text, kind, round(estimated_saving, 2) if estimated_saving is not None else None, owner, note_id),
+            (
+                text,
+                kind,
+                round(estimated_saving, 2) if estimated_saving is not None else None,
+                owner,
+                (wait_until_date or "").strip() or None,
+                wish_status or None,
+                decided_at or None,
+                note_id,
+            ),
         )
         return cur.rowcount > 0
 

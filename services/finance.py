@@ -4,7 +4,7 @@ import calendar
 import math
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from typing import Any
 
 from core import config
@@ -18,19 +18,29 @@ from repositories.categories import (
     sum_macro_targets_excluding,
 )
 from repositories.connection import db_session
-from repositories.entries import fetch_entries_for_month
-from repositories.goals import fetch_goals_for_month
+from repositories.entries import (
+    fetch_entries_for_month,
+    fetch_entries_in_range,
+    fetch_entry_months_in_range,
+)
+from repositories.goals import (
+    fetch_all_goals_raw,
+    fetch_goal_months_in_range,
+    fetch_goals_for_month,
+)
 from repositories.notes import fetch_notes
 from repositories.settings import get_effective_split, get_settings
 from services.formatting import (
     amount_to_input,
     current_month_str,
     fmt_pct_input,
+    format_brl,
     format_pct,
     money_decimal,
     month_diff,
     month_label,
     month_label_short,
+    normalize_search_text,
     owner_label,
     shift_month,
     slugify_ascii,
@@ -133,12 +143,14 @@ def validate_macro_budget_cap(
 
 def build_notes_context(
     *,
+    month: str = "",
     settings: dict[str, Any] | None = None,
     raw_notes: list[dict[str, Any]] | None = None,
     saved_msg: str = "",
     error: str = "",
     form: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    resolved_month = valid_month(month) if month else current_month_str()
     if settings is None or raw_notes is None:
         with db_session() as conn:
             settings = settings or get_settings(conn)
@@ -150,6 +162,7 @@ def build_notes_context(
         Decimal("0.00"),
     )
     return {
+        "month": resolved_month,
         "settings": settings,
         "notes_items": notes_items,
         "notes_potential_saving": float(potential),
@@ -181,8 +194,8 @@ def _compute_split_percentages(
 
 
 def _split_amount_decimal(total: Decimal, p1_pct: float) -> tuple[Decimal, Decimal]:
-    p1_share = (total * Decimal(str(p1_pct)) / Decimal("100")).quantize(Decimal("0.01"))
-    p2_share = (total - p1_share).quantize(Decimal("0.01"))
+    p1_share = (total * Decimal(str(p1_pct)) / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    p2_share = (total - p1_share).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return p1_share, p2_share
 
 
@@ -201,7 +214,7 @@ def build_calendar_data(
     cal = calendar.Calendar(firstweekday=6)
     raw_weeks = cal.monthdatescalendar(year, mon)
 
-    q_lower = search_q.strip().lower()
+    q_norm = normalize_search_text(search_q)
     macro_id_filter: int | None = int(macro_filter) if macro_filter.isdigit() else None
     cat_lookup = cat_to_macro_id or {}
 
@@ -225,11 +238,11 @@ def build_calendar_data(
             item_macro = cat_lookup.get(item["category"].strip().lower())
             if item_macro != macro_id_filter:
                 continue
-        if q_lower:
-            hay = " ".join(
-                [item["title"], item["category"], item.get("notes", ""), item.get("card_name", "")]
-            ).lower()
-            if q_lower not in hay:
+        if q_norm:
+            hay = normalize_search_text(
+                " ".join([item["title"], item["category"], item.get("notes", ""), item.get("card_name", "")])
+            )
+            if q_norm not in hay:
                 continue
         filtered.append(item)
 
@@ -277,7 +290,7 @@ def build_calendar_data(
         filter_mode != "all"
         or macro_id_filter is not None
         or status_filter != "all"
-        or bool(q_lower)
+        or bool(q_norm)
     )
 
     insights = {
@@ -289,22 +302,77 @@ def build_calendar_data(
     return weeks, by_day, insights
 
 
-def _compute_month_totals(conn, month: str) -> dict[str, Any]:
-    entries = fetch_entries_for_month(conn, month)
-    goals = fetch_goals_for_month(conn, month)
-    inc = sum((money_decimal(e["amount"]) for e in entries if e["kind"] == "income"), Decimal("0.00"))
-    exp = sum((money_decimal(e["amount"]) for e in entries if e["kind"] == "expense"), Decimal("0.00"))
-    goal_sum = sum((money_decimal(g["monthly_this_month"]) for g in goals), Decimal("0.00"))
-    goal_contrib = sum(
-        (money_decimal(g["monthly_this_month"]) for g in goals if g["is_contributed"]),
-        Decimal("0.00"),
-    )
+def _goal_base_monthly(goal: dict[str, Any]) -> Decimal:
+    for key in (
+        "monthly_planned",
+        "monthly_amount",
+        "monthly_contribution",
+        "default_monthly",
+        "planned_amount",
+        "monthly_target",
+    ):
+        if key in goal and goal[key] is not None:
+            return money_decimal(goal[key])
+    return Decimal("0.00")
+
+
+def _compute_batch_month_totals(
+    month: str,
+    entries_raw: list[dict[str, Any]],
+    entry_months_map: dict[tuple[int, str], dict[str, Any]],
+    goals_raw: list[dict[str, Any]],
+    goal_months_map: dict[tuple[int, str], dict[str, Any]],
+) -> dict[str, Any]:
+    inc = Decimal("0.00")
+    exp = Decimal("0.00")
+    has_entries = False
+    for e in entries_raw:
+        is_rec = bool(e.get("is_recurring"))
+        start_m = e.get("start_month") or ""
+        end_m = e.get("end_month") or ""
+        if is_rec:
+            if start_m and start_m > month:
+                continue
+            if end_m and month > end_m:
+                continue
+        else:
+            if start_m != month:
+                continue
+        ov = entry_months_map.get((int(e["id"]), month))
+        if ov and ov.get("is_skipped"):
+            continue
+        has_entries = True
+        raw_amt = ov.get("actual_amount") if (ov and ov.get("actual_amount") is not None) else e.get("amount")
+        amt = money_decimal(raw_amt)
+        if e.get("kind") == "income":
+            inc += amt
+        elif e.get("kind") == "expense":
+            exp += amt
+
+    goal_sum = Decimal("0.00")
+    goal_contrib = Decimal("0.00")
+    for g in goals_raw:
+        g_start = g.get("start_month") or ""
+        g_end = g.get("end_month") or ""
+        if g_start and month < g_start:
+            continue
+        if g_end and month > g_end:
+            continue
+        gv = goal_months_map.get((int(g["id"]), month))
+        if gv and gv.get("planned_amount") is not None:
+            g_amt = money_decimal(gv.get("planned_amount"))
+        else:
+            g_amt = _goal_base_monthly(g)
+        goal_sum += g_amt
+        if gv and gv.get("is_contributed"):
+            goal_contrib += g_amt
+
     free = inc - exp - goal_sum
     savings_rate = float((goal_sum / inc) * Decimal("100")) if inc > 0 else 0.0
     return {
         "month": month,
         "label_short": month_label_short(month),
-        "has_entries": bool(entries),
+        "has_entries": has_entries,
         "income": float(inc),
         "expenses": float(exp),
         "goals": float(goal_sum),
@@ -314,12 +382,124 @@ def _compute_month_totals(conn, month: str) -> dict[str, Any]:
     }
 
 
-def build_history_series(current_month: str, months_count: int = 6) -> dict[str, Any]:
+def build_day_panel_context(
+    month: str,
+    day: int,
+    filter_mode: str = "all",
+    *,
+    macro_filter: str = "",
+    status_filter: str = "all",
+    search_q: str = "",
+) -> dict[str, Any]:
+    month = valid_month(month)
+    if filter_mode not in ("all", "income", "expense", "couple", "p1", "p2"):
+        filter_mode = "all"
+    if status_filter not in ("all", "pending", "done", "card"):
+        status_filter = "all"
+
+    year, mon = map(int, month.split("-"))
+    last_day = calendar.monthrange(year, mon)[1]
+    selected_day = max(1, min(last_day, int(day)))
+    selected_date_obj = date(year, mon, selected_day)
+
+    need_categories = bool(macro_filter and macro_filter.isdigit())
+    with db_session() as conn:
+        settings = get_settings(conn)
+        entries = fetch_entries_for_month(conn, month)
+        raw_categories = fetch_categories(conn) if need_categories else []
+
+    for item in entries:
+        item["owner_label"] = owner_label(item["owner"], settings)
+        item["paid_by_label"] = owner_label(item["effective_paid_by"], settings) if item["effective_paid_by"] else ""
+
+    cat_to_macro_id = {c["name"].strip().lower(): c["macro_id"] for c in raw_categories} if need_categories else {}
+    macro_id_filter: int | None = int(macro_filter) if need_categories else None
+    q_norm = normalize_search_text(search_q)
+
+    total_income = float(
+        sum((money_decimal(e["amount"]) for e in entries if e["kind"] == "income"), Decimal("0.00"))
+    )
+    total_expenses = float(
+        sum((money_decimal(e["amount"]) for e in entries if e["kind"] == "expense"), Decimal("0.00"))
+    )
+
+    selected_day_all_items = [e for e in entries if e["display_day"] == selected_day]
+    selected_day_items: list[dict[str, Any]] = []
+    for item in selected_day_all_items:
+        if filter_mode == "income" and item["kind"] != "income":
+            continue
+        if filter_mode == "expense" and item["kind"] != "expense":
+            continue
+        if filter_mode in ("p1", "p2", "couple") and item["owner"] != filter_mode:
+            continue
+        if status_filter == "pending" and item["is_done"]:
+            continue
+        if status_filter == "done" and not item["is_done"]:
+            continue
+        if status_filter == "card" and item["payment_method"] != "card":
+            continue
+        if macro_id_filter is not None:
+            if item["kind"] != "expense":
+                continue
+            if cat_to_macro_id.get(item["category"].strip().lower()) != macro_id_filter:
+                continue
+        if q_norm:
+            hay = normalize_search_text(
+                " ".join([item["title"], item["category"], item.get("notes", ""), item.get("card_name", "")])
+            )
+            if q_norm not in hay:
+                continue
+        selected_day_items.append(item)
+
+    selected_day_income = float(
+        sum((money_decimal(e["amount"]) for e in selected_day_items if e["kind"] == "income"), Decimal("0.00"))
+    )
+    selected_day_expense = float(
+        sum((money_decimal(e["amount"]) for e in selected_day_items if e["kind"] == "expense"), Decimal("0.00"))
+    )
+    selected_day_hidden_count = max(0, len(selected_day_all_items) - len(selected_day_items))
+
+    return {
+        "month": month,
+        "filter_mode": filter_mode,
+        "macro_filter": macro_filter,
+        "status_filter": status_filter,
+        "search_q": search_q,
+        "selected_day": selected_day,
+        "selected_day_label": f"{selected_day:02d} de {MONTH_NAMES[mon]} ({WEEKDAYS_FULL[selected_date_obj.weekday()]})",
+        "selected_day_items": selected_day_items,
+        "selected_day_income": selected_day_income,
+        "selected_day_expense": selected_day_expense,
+        "selected_day_hidden_count": selected_day_hidden_count,
+        "total_income": total_income,
+        "total_expenses": total_expenses,
+        "settings": settings,
+        "history_months": 6,
+    }
+
+
+def build_history_series(current_month: str, months_count: int = 6, conn=None) -> dict[str, Any]:
     count = 12 if months_count == 12 else 6
     target_month = valid_month(current_month)
     months = [shift_month(target_month, offset) for offset in range(-(count - 1), 1)]
-    with db_session() as conn:
-        points = [_compute_month_totals(conn, m) for m in months]
+    start_month = months[0]
+    end_month = months[-1]
+
+    def _load(c):
+        entries_raw = fetch_entries_in_range(c, start_month, end_month)
+        entry_months_map = fetch_entry_months_in_range(c, start_month, end_month)
+        goals_raw = fetch_all_goals_raw(c)
+        goal_months_map = fetch_goal_months_in_range(c, start_month, end_month)
+        return [
+            _compute_batch_month_totals(m, entries_raw, entry_months_map, goals_raw, goal_months_map)
+            for m in months
+        ]
+
+    if conn is not None:
+        points = _load(conn)
+    else:
+        with db_session() as own_conn:
+            points = _load(own_conn)
 
     max_val = max(
         [max(p["income"], p["expenses"], p["goals"], 0.0) for p in points] + [1.0]
@@ -397,14 +577,39 @@ def build_budget_modal_context(month: str, filter_mode: str = "all", selected_da
     total_income = float(
         sum((money_decimal(e["amount"]) for e in entries if e["kind"] == "income"), Decimal("0.00"))
     )
-    rows = [
-        {
+    macro_order_map: dict[str, tuple[int, str, float]] = {}
+    for idx, m in enumerate(raw_macros):
+        m_name = m["name"]
+        m_sort = int(m.get("sort_order", idx)) if m.get("sort_order") is not None else idx
+        macro_order_map[m_name] = (m_sort, m.get("color") or "", float(m.get("target_pct") or 0.0))
+
+    def _row_sort_key(c: dict[str, Any]) -> tuple[int, str, str]:
+        m_name = c.get("macro_name") or "Sem macrocategoria"
+        m_order = macro_order_map[m_name][0] if m_name in macro_order_map else 999999
+        return (m_order, m_name.lower(), (c.get("name") or "").lower())
+
+    sorted_categories = sorted(raw_categories, key=_row_sort_key)
+    rows: list[dict[str, Any]] = []
+    sections_map: dict[str, dict[str, Any]] = {}
+    for c in sorted_categories:
+        m_name = c.get("macro_name") or "Sem macrocategoria"
+        row = {
             "name": c["name"],
             "pct": fmt_pct_input(float(c["target_pct"] or 0.0)),
-            "macro_name": c.get("macro_name") or "Sem macrocategoria",
+            "macro_name": m_name,
         }
-        for c in raw_categories
-    ]
+        rows.append(row)
+        if m_name not in sections_map:
+            m_info = macro_order_map.get(m_name)
+            sections_map[m_name] = {
+                "macro_name": m_name,
+                "macro_color": m_info[1] if m_info else "",
+                "target_pct": m_info[2] if m_info else 0.0,
+                "rows": [],
+            }
+        sections_map[m_name]["rows"].append(row)
+
+    macro_sections = list(sections_map.values())
     macros_by_name = {m["name"]: float(m["target_pct"] or 0.0) for m in raw_macros}
     return {
         "month": target_month,
@@ -414,6 +619,7 @@ def build_budget_modal_context(month: str, filter_mode: str = "all", selected_da
         "goals_target_pct": float(settings.get("goals_target_pct") or 0.0),
         "goals_target_pct_input": fmt_pct_input(float(settings.get("goals_target_pct") or 0.0)),
         "rows": rows,
+        "macro_sections": macro_sections,
         "macros_by_name": macros_by_name,
         "error_message": "",
     }
@@ -443,6 +649,8 @@ def build_workspace_context(
     else:
         selected_day = max(1, min(last_day, selected_day))
 
+    history_months = 12 if history_months == 12 else 6
+
     with db_session() as conn:
         settings = get_settings(conn)
         effective_split = get_effective_split(conn, month, settings)
@@ -453,8 +661,9 @@ def build_workspace_context(
         raw_macros = fetch_macros(conn)
         raw_categories = fetch_categories(conn)
         entry_counts_all = count_all_entries_by_category(conn)
+        history = build_history_series(month, history_months, conn=conn)
 
-    notes_ctx = build_notes_context(settings=settings, raw_notes=raw_notes)
+    notes_ctx = build_notes_context(month=month, settings=settings, raw_notes=raw_notes)
 
     for item in entries:
         item["owner_label"] = owner_label(item["owner"], settings)
@@ -515,7 +724,7 @@ def build_workspace_context(
     )
     shared_paid_partners_d = shared_paid_by_p1_d + shared_paid_by_p2_d
     fair_p1_of_paid_d, fair_p2_of_paid_d = _split_amount_decimal(shared_paid_partners_d, split_p1_pct)
-    net_p1_d = (shared_paid_by_p1_d - fair_p1_of_paid_d).quantize(Decimal("0.01"))
+    net_p1_d = (shared_paid_by_p1_d - fair_p1_of_paid_d).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     if net_p1_d > Decimal("0.00"):
         settlement_from = settings["partner2_name"]
         settlement_to = settings["partner1_name"]
@@ -560,25 +769,40 @@ def build_workspace_context(
             item["pct_income"] = (item["amount"] / total_income * 100.0) if total_income > 0 else 0.0
             item["flow_width"] = stroke_weight(item["amount"], income_ref, 2.5, 16.0)
 
-    cat_map: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for item in expenses:
-        cat_map[item["category"]].append(item)
-
-    budget_lookup_lower = {k.lower(): (k, v) for k, v in category_budgets.items()}
-    seen_lower = {k.lower() for k in cat_map}
-    for cat_name, target_pct in category_budgets.items():
-        if target_pct > 0 and cat_name.lower() not in seen_lower:
-            cat_map[cat_name] = []
-            seen_lower.add(cat_name.lower())
+    unassigned_paid_shared_count = sum(
+        1
+        for e in expenses
+        if e["owner"] == "couple"
+        and e["is_done"]
+        and e.get("effective_paid_by") not in ("p1", "p2", "couple")
+    )
 
     cat_meta_lookup = {c["name"].strip().lower(): c for c in raw_categories}
+    budget_lookup_lower = {k.strip().lower(): (k, v) for k, v in category_budgets.items()}
+
+    cat_map: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+    for item in expenses:
+        raw_cat = (item["category"] or "").strip()
+        key = raw_cat.lower()
+        official_name = cat_meta_lookup[key]["name"] if key in cat_meta_lookup else raw_cat
+        if key not in cat_map:
+            cat_map[key] = (official_name, [item])
+        else:
+            cat_map[key][1].append(item)
+
+    for cat_name, target_pct in category_budgets.items():
+        key = cat_name.strip().lower()
+        if target_pct > 0 and key not in cat_map:
+            official_name = cat_meta_lookup[key]["name"] if key in cat_meta_lookup else cat_name.strip()
+            cat_map[key] = (official_name, [])
+
     cat_to_macro_id = {c["name"].strip().lower(): c["macro_id"] for c in raw_categories}
     macro_id_filter: int | None = int(macro_filter) if macro_filter.isdigit() else None
 
     flow_ref = max(total_income, total_expenses, 1.0)
     expense_categories: list[dict[str, Any]] = []
-    for idx_cat, (cat_name, items) in enumerate(cat_map.items(), start=1):
-        meta = cat_meta_lookup.get(cat_name.lower())
+    for idx_cat, (cat_key, (cat_name, items)) in enumerate(cat_map.items(), start=1):
+        meta = cat_meta_lookup.get(cat_key)
         if macro_id_filter is not None and (not meta or meta.get("macro_id") != macro_id_filter):
             continue
         cat_total_d = sum((money_decimal(i["amount"]) for i in items), Decimal("0.00"))
@@ -597,7 +821,7 @@ def build_workspace_context(
 
         pct_income = (cat_total / total_income * 100.0) if total_income > 0 else 0.0
         pct_expenses = (cat_total / total_expenses * 100.0) if total_expenses > 0 else 0.0
-        target_pair = budget_lookup_lower.get(cat_name.lower())
+        target_pair = budget_lookup_lower.get(cat_key)
         target_pct = float(target_pair[1]) if target_pair else 0.0
         bar_info = compute_budget_bar(
             cat_total, pct_income, target_pct, total_income, fallback_pct=pct_expenses
@@ -606,7 +830,7 @@ def build_workspace_context(
         expense_categories.append(
             {
                 "name": cat_name,
-                "cat_key": cat_name.strip().lower(),
+                "cat_key": cat_key,
                 "slug": slug_unique,
                 "macro_id": meta.get("macro_id") if meta else None,
                 "macro_name": meta.get("macro_name") if meta else None,
@@ -683,7 +907,7 @@ def build_workspace_context(
                 else:
                     gap = float(req_d - monthly_d)
                     pace_status = "behind"
-                    pace_label = f"Precisa R$ {required_monthly:,.2f}/mês (+R$ {gap:,.2f})".replace(",", "X").replace(".", ",").replace("X", ".")
+                    pace_label = f"Precisa {format_brl(required_monthly)}/mês (+{format_brl(gap)})"
 
         goals.append(
             {
@@ -858,8 +1082,6 @@ def build_workspace_context(
         sum((money_decimal(e["amount"]) for e in expenses if e["is_done"]), Decimal("0.00"))
     )
 
-    history = build_history_series(month, history_months)
-
     return {
         "month": month,
         "month_label": month_label(month),
@@ -874,6 +1096,10 @@ def build_workspace_context(
         "status_filter": status_filter,
         "search_q": search_q,
         "db_in_onedrive": config.is_onedrive_path(),
+        "db_filename": config.DB_PATH.name,
+        "history_months": history_months,
+        "unassigned_paid_shared_count": unassigned_paid_shared_count,
+        "global_notice": "",
         "settings": settings,
         "split_is_month_override": split_is_month_override,
         "entries": entries,

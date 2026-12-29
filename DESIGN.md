@@ -120,7 +120,7 @@ Evita intencionalmente fontes padrão de template e mantém `DM Sans` nos númer
 | **Mobile (`< 640px`, até `320px`)** | Tudo em coluna única (`Hub -> Rendas -> Destinos`) | Tudo em 1 coluna, sem `overflow-x` | Bolinhas verde/vermelho nas células; painel do dia logo abaixo | Barra inferior fixa (`Canvas`, `Metas`, `Agenda`, `+ Lançar`) com `env(safe-area-inset-bottom)` e `padding-bottom: 74px`; alvos `>= 44px` |
 
 ## 10. Coreografia GSAP (`R-19`, dial `MOTION 2`)
-Carregado via CDN (`gsap@3.12.7` + `ScrollTrigger@3.12.7`) com guarda automática: se offline ou com `prefers-reduced-motion: reduce`, nada fica oculto nem travado.
+Carregado localmente em `static/vendor/` (`gsap.min.js` + `ScrollTrigger.min.js`, zero CDN externa) com guarda automática: se ausente ou com `prefers-reduced-motion: reduce`, nada fica oculto nem travado.
 - **Entrada inicial (uma única vez):** marca de cerejas (`back.out(1.7)`), colunas do canvas (`y: 12 -> 0`), desenho das curvas SVG (`strokeDashoffset`, `0.48s`) e varredura `scaleX: 0 -> 1` das barras.
 - **ScrollTrigger (`once: true`):** revelação sutil de `#objetivos` e `#calendario` ao rolar.
 - **Feedback contextual:** abertura rápida do `<dialog>` (`0.18s`), transição leve do `#day-panel` (`0.16s`), contagem numérica do total do Hub quando muda (`0.34s`) e balanço elástico das cerejas `.cherry-sway` **somente no `mouseenter`** (zero loops infinitos).
@@ -133,4 +133,4 @@ Carregado via CDN (`gsap@3.12.7` + `ScrollTrigger@3.12.7`) com guarda automátic
 - **R-24 / R-26 (Navegação e controles):** toda âncora e botão executa uma ação real.
 - **R-32 (Teclado):** skip link, `:focus-visible` `2.5px solid var(--rose)`, ordem lógica de `Tab` e `<dialog>` com `Escape`.
 - **R-33 (Fonte direta):** todo estilo escrito diretamente em `static/app.css`, zero scripts de patch.
-- **R-35 (Verificação):** backend, rotas, matemática, migrações e contraste verificados por script; revisão visual final por screenshot ainda pendente devido a timeout do navegador embutido neste ambiente (registrado em `.planning/STATE.md`).
+- **R-35 (Verificação):** backend, rotas, matemática, migrações e contraste verificados por `tests/test_app.py` (executando contra `core.config.DB_PATH` temporário).

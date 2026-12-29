@@ -13,13 +13,12 @@ from repositories.entries import (
     delete_entry,
     fetch_card_names,
     fetch_entry,
-    set_entry_month_amount,
     set_entry_month_paid_by,
     toggle_entry_done,
     update_entry,
 )
 from repositories.settings import get_settings
-from routers.web import templates
+from routers.web import parse_history_months, templates
 from services.finance import build_workspace_context
 from services.formatting import (
     MONTH_RE,
@@ -159,6 +158,10 @@ def modal_new_entry(
     title: str = Query(default=""),
     amount: str = Query(default=""),
     filter: str = Query(default="all"),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     if kind not in ("income", "expense"):
@@ -175,6 +178,10 @@ def modal_new_entry(
         "entry_id": None,
         "month": target_month,
         "filter_mode": filter,
+        "macro_filter": macro,
+        "status_filter": status,
+        "search_q": q,
+        "history_months": parse_history_months(h),
         "selected_day": day or today.day,
         "settings": settings,
         "income_categories": income_cats,
@@ -210,6 +217,10 @@ def modal_edit_entry(
     month: str | None = Query(default=None),
     filter: str = Query(default="all"),
     day: int | None = Query(default=None),
+    macro: str = Query(default=""),
+    status: str = Query(default="all"),
+    q: str = Query(default=""),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     with db_session() as conn:
@@ -226,6 +237,10 @@ def modal_edit_entry(
         "entry_id": entry_id,
         "month": target_month,
         "filter_mode": filter,
+        "macro_filter": macro,
+        "status_filter": status,
+        "search_q": q,
+        "history_months": parse_history_months(h),
         "selected_day": day or entry["due_day"],
         "settings": settings,
         "income_categories": income_cats,
@@ -274,6 +289,10 @@ def create_entry_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     cleaned, errors = _validate_entry_form(
         kind, title, category, owner, amount, due_day, start_month, end_month,
@@ -281,6 +300,7 @@ def create_entry_route(
     )
     recurring_flag = is_recurring in ("1", "true", "on", "yes")
     target_month = valid_month(view_month or cleaned["start_month"])
+    hist_months = parse_history_months(h)
 
     if errors:
         settings, income_cats, expense_cats, card_names = _load_modal_lookups()
@@ -292,6 +312,10 @@ def create_entry_route(
                 "entry_id": None,
                 "month": target_month,
                 "filter_mode": filter_mode,
+                "macro_filter": macro,
+                "status_filter": status,
+                "search_q": q,
+                "history_months": hist_months,
                 "selected_day": selected_day or cleaned["due_day"],
                 "settings": settings,
                 "income_categories": income_cats,
@@ -328,7 +352,15 @@ def create_entry_route(
         default_paid_by=cleaned["default_paid_by"] or None,
     )
 
-    ctx = build_workspace_context(target_month, filter_mode, selected_day or cleaned["due_day"])
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day or cleaned["due_day"],
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -357,6 +389,10 @@ def update_entry_route(
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     cleaned, errors = _validate_entry_form(
         kind, title, category, owner, amount, due_day, start_month, end_month,
@@ -365,6 +401,8 @@ def update_entry_route(
     )
     recurring_flag = is_recurring in ("1", "true", "on", "yes")
     target_month = valid_month(view_month or cleaned["start_month"])
+    hist_months = parse_history_months(h)
+    clean_month_paid_by = month_paid_by.strip() if month_paid_by.strip() in ("p1", "p2", "couple") else ""
 
     if errors:
         settings, income_cats, expense_cats, card_names = _load_modal_lookups()
@@ -376,6 +414,10 @@ def update_entry_route(
                 "entry_id": entry_id,
                 "month": target_month,
                 "filter_mode": filter_mode,
+                "macro_filter": macro,
+                "status_filter": status,
+                "search_q": q,
+                "history_months": hist_months,
                 "selected_day": selected_day or cleaned["due_day"],
                 "settings": settings,
                 "income_categories": income_cats,
@@ -413,19 +455,23 @@ def update_entry_route(
         card_name=cleaned["card_name"],
         installment_total=cleaned["installment_total"],
         default_paid_by=cleaned["default_paid_by"] or None,
+        update_month_fields=True,
+        month_context=target_month,
+        month_actual_amount=cleaned["month_actual_amount"] if month_actual_amount.strip() else None,
+        month_paid_by=(clean_month_paid_by or None),
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
 
-    if month_actual_amount.strip():
-        set_entry_month_amount(entry_id, target_month, cleaned["month_actual_amount"])
-    else:
-        set_entry_month_amount(entry_id, target_month, None)
-
-    if month_paid_by in ("p1", "p2", "couple", ""):
-        set_entry_month_paid_by(entry_id, target_month, month_paid_by or None)
-
-    ctx = build_workspace_context(target_month, filter_mode, selected_day or cleaned["due_day"])
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day or cleaned["due_day"],
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=hist_months,
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
@@ -439,12 +485,25 @@ def toggle_done_route(
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
     paid_by: str = Form(""),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
     target_month = valid_month(month)
-    res = toggle_entry_done(entry_id, target_month, paid_by=paid_by or None)
+    clean_paid_by = paid_by if paid_by in ("p1", "p2", "couple") else None
+    res = toggle_entry_done(entry_id, target_month, paid_by=clean_paid_by)
     if res is None:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -456,12 +515,26 @@ def set_paid_by_route(
     month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
+    macro: str = Form(""),
+    status: str = Form("all"),
+    q: str = Form(""),
+    h: str = Form("6"),
 ) -> HTMLResponse:
+    if paid_by not in ("p1", "p2", "couple", ""):
+        raise HTTPException(status_code=422, detail="Responsável pelo pagamento inválido.")
     target_month = valid_month(month)
     ok = set_entry_month_paid_by(entry_id, target_month, paid_by or None)
     if not ok:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
-    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    ctx = build_workspace_context(
+        target_month,
+        filter_mode,
+        selected_day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     return templates.TemplateResponse(request, "partials/workspace.html", ctx)
 
 
@@ -473,6 +546,10 @@ def delete_entry_route(
     scope: str = Query("all"),
     filter: str = Query("all"),
     day: int | None = Query(None),
+    macro: str = Query(""),
+    status: str = Query("all"),
+    q: str = Query(""),
+    h: str = Query("6"),
 ) -> HTMLResponse:
     if scope not in ("all", "this_month", "from_month"):
         scope = "all"
@@ -480,7 +557,15 @@ def delete_entry_route(
     ok = delete_entry(entry_id, target_month, scope=scope)
     if not ok:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
-    ctx = build_workspace_context(target_month, filter, day)
+    ctx = build_workspace_context(
+        target_month,
+        filter,
+        day,
+        macro_filter=macro,
+        status_filter=status,
+        search_q=q,
+        history_months=parse_history_months(h),
+    )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
     response.headers["HX-Trigger"] = "closeModal"
     return response
