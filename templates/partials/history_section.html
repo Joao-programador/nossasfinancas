@@ -1,0 +1,101 @@
+<div id="history-panel" class="history-card">
+  <div class="history-head">
+    <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+      <span class="history-legend tabular">
+        <span class="catmgr-legend-item"><span class="col-dot col-dot-green" aria-hidden="true"></span> Entradas</span>
+        <span class="catmgr-legend-item"><span class="col-dot col-dot-red" aria-hidden="true"></span> Gastos</span>
+        <span class="catmgr-legend-item"><span class="col-dot col-dot-rose" aria-hidden="true"></span> Objetivos</span>
+      </span>
+    </div>
+    <div class="segmented" role="group" aria-label="Período do histórico">
+      <button
+        type="button"
+        class="seg-btn {% if history.months_count == 6 %}is-active{% endif %}"
+        hx-get="/history?month={{ month }}&h=6"
+        hx-target="#history-panel"
+        hx-swap="outerHTML">6 meses</button>
+      <button
+        type="button"
+        class="seg-btn {% if history.months_count == 12 %}is-active{% endif %}"
+        hx-get="/history?month={{ month }}&h=12"
+        hx-target="#history-panel"
+        hx-swap="outerHTML">12 meses</button>
+    </div>
+  </div>
+
+  {% if history.has_any_history_data %}
+  <div class="history-chart-scroll">
+    <svg
+      class="history-svg"
+      viewBox="0 0 {{ history.chart_w }} {{ history.chart_h }}"
+      role="img"
+      aria-label="Evolução de entradas, gastos e objetivos nos últimos {{ history.months_count }} meses">
+      <line x1="12" y1="{{ history.baseline_y }}" x2="{{ history.chart_w - 12 }}" y2="{{ history.baseline_y }}" stroke="#e3c8c5" stroke-width="1"></line>
+      {% for pt in history.points %}
+      <g class="history-bar-group {% if pt.is_current %}is-current{% endif %}">
+        {% if pt.is_current %}
+        <rect x="{{ pt.gx - 4 }}" y="4" width="{{ (36 if history.months_count == 12 else 56) - 2 }}" height="{{ history.chart_h - 6 }}" rx="8" fill="#fbeaf0" fill-opacity="0.72"></rect>
+        {% endif %}
+        <rect x="{{ pt.inc_x }}" y="{{ pt.inc_y }}" width="{{ pt.bw }}" height="{{ pt.inc_h }}" rx="3" fill="#1b664a">
+          <title>{{ pt.label_short }} Entradas: {{ pt.income|brl }}</title>
+        </rect>
+        <rect x="{{ pt.exp_x }}" y="{{ pt.exp_y }}" width="{{ pt.bw }}" height="{{ pt.exp_h }}" rx="3" fill="#ae2335">
+          <title>{{ pt.label_short }} Gastos: {{ pt.expenses|brl }}</title>
+        </rect>
+        <rect x="{{ pt.gol_x }}" y="{{ pt.gol_y }}" width="{{ pt.bw }}" height="{{ pt.gol_h }}" rx="3" fill="#b5305e">
+          <title>{{ pt.label_short }} Objetivos: {{ pt.goals|brl }}</title>
+        </rect>
+        <text
+          x="{{ pt.label_x }}"
+          y="{{ history.baseline_y + 18 }}"
+          text-anchor="middle"
+          font-size="11"
+          font-weight="{{ '700' if pt.is_current else '600' }}"
+          fill="{{ '#9e2650' if pt.is_current else '#63464b' }}">{{ pt.label_short }}</text>
+      </g>
+      {% endfor %}
+    </svg>
+  </div>
+
+  {% if history.comparison %}
+  <div class="history-compare-grid tabular">
+    {% set c = history.comparison %}
+    <div class="history-kpi">
+      <span class="hub-metric-label">Entradas ({{ c.prev_label }} -> {{ c.cur_label }})</span>
+      <span class="history-kpi-val money-mask text-green">{{ c.income.cur|brl }}</span>
+      <span class="history-kpi-diff {% if c.income.diff >= 0 %}text-green{% else %}text-red{% endif %}">
+        {{ c.income.diff|brl(show_sign=true) }}{% if c.income.pct is not none %} ({{ '%+.1f'|format(c.income.pct)|replace('.', ',') }}%){% endif %}
+      </span>
+    </div>
+    <div class="history-kpi">
+      <span class="hub-metric-label">Gastos ({{ c.prev_label }} -> {{ c.cur_label }})</span>
+      <span class="history-kpi-val money-mask text-red">{{ c.expenses.cur|brl }}</span>
+      <span class="history-kpi-diff {% if c.expenses.diff <= 0 %}text-green{% else %}text-red{% endif %}">
+        {{ c.expenses.diff|brl(show_sign=true) }}{% if c.expenses.pct is not none %} ({{ '%+.1f'|format(c.expenses.pct)|replace('.', ',') }}%){% endif %}
+      </span>
+    </div>
+    <div class="history-kpi">
+      <span class="hub-metric-label">Objetivos ({{ c.prev_label }} -> {{ c.cur_label }})</span>
+      <span class="history-kpi-val money-mask text-rose">{{ c.goals.cur|brl }}</span>
+      <span class="history-kpi-diff {% if c.goals.diff >= 0 %}text-green{% else %}text-muted{% endif %}">
+        {{ c.goals.diff|brl(show_sign=true) }}{% if c.goals.pct is not none %} ({{ '%+.1f'|format(c.goals.pct)|replace('.', ',') }}%){% endif %}
+      </span>
+    </div>
+    <div class="history-kpi">
+      <span class="hub-metric-label">Livre após objetivos</span>
+      <span class="history-kpi-val money-mask {% if c.free.cur >= 0 %}text-green{% else %}text-red{% endif %}">{{ c.free.cur|brl }}</span>
+      <span class="history-kpi-diff {% if c.free.diff >= 0 %}text-green{% else %}text-red{% endif %}">
+        {{ c.free.diff|brl(show_sign=true) }}
+      </span>
+    </div>
+  </div>
+  {% else %}
+  <p class="field-hint" style="margin-top:0.2rem;">Cadastre lançamentos no mês anterior para liberar o comparativo percentual mês a mês.</p>
+  {% endif %}
+  {% else %}
+  <div class="empty-zone">
+    <strong>Sem histórico suficiente ainda</strong>
+    <span>Quando houver lançamentos nos meses do período selecionado, as barras de evolução aparecem aqui.</span>
+  </div>
+  {% endif %}
+</div>

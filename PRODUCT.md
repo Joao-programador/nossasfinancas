@@ -1,62 +1,36 @@
 # PRODUCT.md
 
 ## 1. Visão do Produto
-**Nossas Finanças** é um caderno visual de planejamento financeiro mensal feito para um **casal** usar lado a lado em uma única página, sem planilhas confusas, sem jargão bancário e sem cadastro ou nuvem.
+**Nossas Finanças** é um caderno visual de planejamento financeiro mensal feito para um **casal** usar lado a lado em uma única página, 100% local e offline, sem planilhas confusas, sem jargão bancário e sem cadastro ou nuvem.
 
 A pergunta central que o aplicativo responde em segundos é:
-> *"Quanto entra para cada um de nós neste mês, para onde cada percentual está indo, o que queremos cortar ou guardar e, no fim das contas, quanto sobra livre no bolso de cada um?"*
+> *"Quanto entra para cada um de nós neste mês, para onde cada percentual e fatura estão indo, quem pagou o quê, quanto queremos guardar e, no fim das contas, quanto sobra livre no bolso de cada um?"*
 
-## 2. Público e Contexto de Uso
-- **Quem usa:** um casal planejando finanças mensais juntos em casa (no notebook ou celular).
-- **Momento de uso:** planejamento no início do mês, conferência rápida de vencimentos no calendário e conversas abertas sobre cortes e objetivos.
-- **Tom:** acolhedor, simples, honesto e direto em português brasileiro. Evita frieza corporativa e evita matemática escondida.
+## 2. Escopo Funcional (6 Seções em Página Única)
 
-## 3. Escopo Funcional (5 Módulos em Página Única)
+1. **Canvas de Fluxo (`#canvas`) + Conta no Bolso e Acerto Rápido (`#sobra-individual`):** rendas por parceiro e conjuntas, hub central com divisão mensalizada ou global, resumo de cartões, despesas agrupadas por categoria (filtráveis por macrocategoria), objetivos do mês, sobra livre, recibos passo a passo e acerto rápido entre os parceiros baseado em `paid_by`.
+2. **Categorias e Macrocategorias (`#categorias`):** gestão completa com criação, edição, reordenação (`sort_order`), renomeio propagado, exclusão segura e limite de `100%` validado no servidor em todas as rotas.
+3. **Objetivos do Casal (`#objetivos`):** metas de médio e longo prazo com barra dupla, estimativa de prazo, cálculo de ritmo necessário até `due_month`, override mensal com botão **Voltar ao padrão** e trava em meses já marcados como guardados.
+4. **Caderno de Cortes e Ideias (`#notas`):** checklist independente (`Cortar`, `Revisar`, `Ideia`) com edição inline, confirmação ao excluir, conversão para gasto ou objetivo e bloco pautado livre protegido contra perda de rascunho.
+5. **Evolução Mês a Mês (`#historico`):** gráfico de barras SVG inline de `6` ou `12` meses e comparativo de variação em `R$` e `%` com o mês anterior.
+6. **Calendário Mensal (`#calendario`):** grade acessível `Dom` a `Sáb`, filtros combinados (tipo, responsável, macrocategoria, status, cartão e busca textual), painel lateral do dia filtrado e próximos pendentes.
 
-### 3.1 Canvas de Fluxo (`#canvas`) + Conta no Bolso (`#sobra-individual`)
-- Exibe todas as fontes de renda agrupadas por parceiro (`p1`, `p2` e opcionalmente `couple`).
-- Centraliza os totais e a regra de divisão no card **Resumo do casal**.
-- Lista os destinos agrupados por categoria de gasto, o nó de **Objetivos do mês** e o saldo **Livre após objetivos**.
-- Exibe os dois cartões passo a passo **Quanto sobra no bolso de cada um?** com aritmética explícita (`+`, `-`, `=`) e frase-resumo em português simples.
-
-### 3.2 Categorias e Macrocategorias (`#categorias`)
-- Espaço dedicado para observar todas as categorias, renomear, editar, mover entre macrocategorias e excluir com segurança.
-- Começa sem nenhuma macrocategoria pré-criada para que o casal monte os próprios agrupamentos.
-- Permite definir o `%` desejado da renda em cada macrocategoria (e opcionalmente em categorias menores), além de marcar uma macrocategoria para incluir os aportes mensais de **Objetivos**.
-
-### 3.3 Objetivos do Casal (`#objetivos`)
-- Acompanha metas de médio e longo prazo com valor alvo, saldo acumulado, aporte mensal padrão e prazo opcional.
-- Permite ajustar o valor que vai **apenas em um mês específico** diretamente no card.
-- Estimativa de meses restantes e mês previsto de conclusão com base no ritmo mensal atual.
-
-### 3.4 Caderno de Cortes e Ideias (`#notas`)
-- Planejamento nominal livre para registrar gastos que o casal pretende **cortar**, **revisar** ou **ideias** futuras, mesmo que ainda não tenham sido lançados no mês.
-- Mostra a economia potencial estimada dos itens em aberto como informação paralela, **sem contaminar o saldo oficial**.
-- Inclui um bloco de rascunho livre pautado para combinados e lembretes.
-
-### 3.5 Calendário Mensal (`#calendario`)
-- Visualização `Dom` a `Sáb` com entradas e saídas por dia, filtros rápidos e destaque do dia atual.
-- Painel lateral do dia selecionado com criação rápida de lançamentos já pré-preenchidos para aquele dia.
-- Lista dos próximos lançamentos pendentes do mês.
-
-## 4. Regras de Negócio
+## 3. Regras de Negócio Atualizadas
 
 | Regra | Comportamento |
 |---|---|
-| **Formatos monetários** | Aceita entrada em formato brasileiro (`1.500,50`, `1500,50`, `1500`, `R$ 300,25`) e exibe sempre em `R$ 0.000,00`. |
-| **Divisão do casal** | `Proporcional`: calcula `renda_p1 / (renda_p1 + renda_p2)` (se ambos forem `0`, assume `50% / 50%`). `50/50`: divide igual. `Manual`: usa `settings.custom_p1_pct` (0 a 100%). |
-| **Gastos e objetivos no bolso** | Cada parceiro arca com sua fatia dos gastos do casal + seus gastos individuais + sua fatia dos objetivos do casal + seus objetivos individuais. |
-| **Renda conjunta** | Se houver lançamentos com `owner='couple'` e `kind='income'`, eles somam no total da casa e aparecem em nota explícita abaixo dos cartões individuais para que a soma feche centavo por centavo. |
-| **Recorrência mensal** | Lançamentos com `is_recurring=1` aparecem em todos os meses a partir de `start_month` até `end_month` (ou indefinidamente). Exclusão oferece: `Só neste mês`, `Daqui para frente` ou `Excluir tudo`. |
-| **Meses curtos** | Um lançamento com `due_day=31` é exibido no último dia válido do mês (ex.: dia `28` em fevereiro de 2027), sem desaparecer do calendário. |
-| **Snapshot de objetivos** | Ao marcar um objetivo como guardado em um mês, o valor efetivo daquele mês é congelado em `goal_months.planned_amount`. Mudar `monthly_planned` depois não altera meses já marcados. |
-| **Metas % globais** | Percentuais desejados por categoria, por macrocategoria e para objetivos valem para todos os meses e são convertidos em `R$` conforme a renda total do mês visualizado. Soma acima de `100%` no modal de `Metas %` é bloqueada com HTTP `422`. |
-| **Renomeio e exclusão de categoria** | Renomear uma categoria atualiza todos os `entries` associados. Excluir uma categoria com lançamentos exige escolher uma categoria de destino (`move_to`). |
-| **Excluir macrocategoria** | Nunca apaga categorias nem lançamentos: as categorias filhas voltam automaticamente para **Sem macrocategoria** (`macro_id = NULL`). |
-| **Caderno livre** | Itens do `#notas` e `free_notes` são 100% independentes do cálculo de receitas, despesas, objetivos e bolsos. |
+| **Formatos monetários (`Decimal`)** | Aceita `1.500`, `1.500,50`, `1,500.50`, `1500,50`, `1500.5`, `R$ 300,25`; rejeita notação científica (`1e3`), negativos e formatos inválidos. |
+| **Valor variável por mês** | `entry_months.actual_amount` sobrepõe `entries.amount` apenas naquele mês, preservando meses passados e futuros. |
+| **Cartão e parcelas (`Nx`)** | Compras com `installment_total >= 2` ativam recorrência e definem automaticamente `end_month = shift_month(start_month, N - 1)`, exibindo `i/N`. |
+| **Divisão por mês** | `month_settings` guarda exceções de `split_mode`/`custom_p1_pct` para meses específicos; sem exceção, herda `settings`. |
+| **Acerto rápido do casal** | Calcula a diferença entre o que cada parceiro efetivamente pagou em despesas compartilhadas (`owner='couple'`, `is_done=1`, `paid_by in ('p1','p2')`) e sua cota justa conforme a regra do mês. |
+| **Recorrência e `end_month`** | Exclusão oferece `Só neste mês`, `Daqui para frente` (quando `start_month < month`) e `Excluir tudo`. Editar `end_month` em branco reabre a recorrência; `end_month < start_month` é bloqueado com `422`. |
+| **Snapshot e trava de objetivos** | Ao marcar guardado em um mês, o aporte é congelado e bloqueado contra edição direta (`422`) até que o usuário desmarque. |
+| **Metas `%` globais** | Fonte única em `categories.target_pct` + `settings.goals_target_pct`, com teto `<= 100%` validado em todas as rotas. Soma de `macro_categories.target_pct` também respeita `<= 100%`. |
+| **Caderno livre** | 100% independente do saldo oficial; checklist e bloco pautado têm alvos HTMX separados. |
+| **Backup e exportação** | JSON completo restaurável de forma transacional (com snapshot automático pré-restauração) e CSV UTF-8 BOM sanitizado contra *formula injection*. |
 
-## 5. Fora de Escopo (por enquanto)
-- Autenticação, multi-usuário ou sincronização em nuvem (o app é local e privado em `financas.db`).
+## 4. Fora de Escopo
+- Autenticação multi-usuário ou sincronização em nuvem (foco local e privado).
 - Integração bancária automática / Open Finance.
-- Aplicativo mobile nativo ou build JavaScript/Node.js.
-- Previsões automáticas com IA ou recomendações financeiras externas.
+- Build step externo JavaScript.

@@ -1,0 +1,27 @@
+<form
+  id="notes-pad-card"
+  class="notes-pad-card"
+  x-data="{ dirty: false }"
+  hx-post="/notes/freeform"
+  hx-target="#notes-pad-card"
+  hx-swap="outerHTML">
+  <div class="notes-pad-head">
+    <label for="free-notes-area" class="notes-pad-title">Bloco de rascunho livre</label>
+    {% if notes_saved_msg %}
+    <span class="text-green" role="status" style="font-size:0.78rem;font-weight:700;" x-show="!dirty">{{ notes_saved_msg }}</span>
+    {% endif %}
+    <span x-show="dirty" x-cloak class="text-rose" style="font-size:0.76rem;font-weight:700;">Alterações não salvas</span>
+  </div>
+  <textarea
+    id="free-notes-area"
+    name="free_notes"
+    rows="6"
+    maxlength="2000"
+    class="notes-textarea"
+    @input="dirty = true"
+    placeholder="Escreva planos soltos, combinados do casal, coisas para pesquisar preço ou lembrar no próximo mês...">{{ settings.free_notes }}</textarea>
+  <div class="notes-pad-foot">
+    <span class="text-muted" style="font-size:0.76rem;">Independente do checklist ao lado e não mexe nas contas acima.</span>
+    <button type="submit" class="btn btn-outline btn-sm">Salvar rascunho</button>
+  </div>
+</form>

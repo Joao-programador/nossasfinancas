@@ -75,7 +75,7 @@ A camada de fundo foi desenhada com **custo zero de JavaScript/GPU** em `static/
 | Família | Token | Uso | Motivo |
 |---|---|---|---|
 | **Kalam** (`400`, `700`) | `--font-display` | Wordmark, mês, títulos de seção, títulos de macrocategorias, nomes de metas, cabeçalhos de `<dialog>`, rótulo do bloco de rascunho e a frase `a gente organiza juntinho, um mês de cada vez` | Evoca escrita à caneta em caderno de casal (diretamente baseada na referência visual do usuário). |
-| **DM Sans** (`400`–`700`) | `--font-sans` | Todo valor monetário, percentual, total do hub, labels, botões, inputs, tabelas, calendário e textos corridos | Alta legibilidade em densidade de operação; sempre com `font-variant-numeric: tabular-nums` (`.tabular`) para alinhamento numérico impecável. |
+| **DM Sans** (`400` a `700`) | `--font-sans` | Todo valor monetário, percentual, total do hub, labels, botões, inputs, tabelas, calendário e textos corridos | Alta legibilidade em densidade de operação; sempre com `font-variant-numeric: tabular-nums` (`.tabular`) para alinhamento numérico impecável. |
 
 Evita intencionalmente fontes padrão de template e mantém `DM Sans` nos números grandes para que a leitura financeira seja rápida e sem distorção inclinada.
 
@@ -116,7 +116,7 @@ Evita intencionalmente fontes padrão de template e mantém `DM Sans` nos númer
 | Faixa | Layout do Canvas | Categorias / Recibos / Caderno | Calendário | Navegação |
 |---|---|---|---|---|
 | **Desktop (`>= 1080px`)** | 3 colunas + 2 faixas SVG Bézier vivas | 2 colunas de recibos; grids fluidos; caderno `1.45fr / 1fr` | `1.6fr / 1fr` com chips `+R$`/`-R$` | Topbar completa; linha de margem acima de `1120px` |
-| **Tablet (`640px–1079px`)** | Hub em largura total no topo; Rendas e Destinos em 2 colunas; SVG oculto | Recibos e caderno adaptam de 2 para 1 coluna em `720px`/`900px` | Empilhado com painel lateral em 2 colunas | Topbar compacta |
+| **Tablet (`640px` a `1079px`)** | Hub em largura total no topo; Rendas e Destinos em 2 colunas; SVG oculto | Recibos e caderno adaptam de 2 para 1 coluna em `720px`/`900px` | Empilhado com painel lateral em 2 colunas | Topbar compacta |
 | **Mobile (`< 640px`, até `320px`)** | Tudo em coluna única (`Hub -> Rendas -> Destinos`) | Tudo em 1 coluna, sem `overflow-x` | Bolinhas verde/vermelho nas células; painel do dia logo abaixo | Barra inferior fixa (`Canvas`, `Metas`, `Agenda`, `+ Lançar`) com `env(safe-area-inset-bottom)` e `padding-bottom: 74px`; alvos `>= 44px` |
 
 ## 10. Coreografia GSAP (`R-19`, dial `MOTION 2`)
@@ -128,7 +128,7 @@ Carregado via CDN (`gsap@3.12.7` + `ScrollTrigger@3.12.7`) com guarda automátic
 
 ## 11. Checklist de Conformidade `antislop`
 - **R-02 (Copy):** zero travessões no app e na documentação; verbos específicos (`Salvar lançamento`, `Salvar aporte`, `Anotar`, `Criar macro`, `Exportar CSV`).
-- **R-04 / R-22 (Ícones/Ilustrações):** apenas SVGs inline coerentes com traço `1.75–2.5px` e arte autoral de cerejas; zero emojis decorativos.
+- **R-04 / R-22 (Ícones/Ilustrações):** apenas SVGs inline coerentes com traço `1.75 a 2.5px` e arte autoral de cerejas; zero emojis decorativos.
 - **R-17 / R-18 / R-36 / R-38 (Verdade):** zero estatísticas, depoimentos ou claims inventados; `macro_categories` inicia vazio e `financas.db` respeita os dados reais do casal.
 - **R-24 / R-26 (Navegação e controles):** toda âncora e botão executa uma ação real.
 - **R-32 (Teclado):** skip link, `:focus-visible` `2.5px solid var(--rose)`, ordem lógica de `Tab` e `<dialog>` com `Escape`.

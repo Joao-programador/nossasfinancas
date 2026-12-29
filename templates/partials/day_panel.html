@@ -4,8 +4,13 @@
       <h3 class="day-panel-title">{{ selected_day_label }}</h3>
       <p class="day-panel-totals tabular">
         {% if selected_day_income > 0 or selected_day_expense > 0 %}
-          <span class="text-green">Entradas: {{ selected_day_income|brl }}</span>
-          <span class="text-red">Gastos: {{ selected_day_expense|brl }}</span>
+          <span class="text-green money-mask">Entradas: {{ selected_day_income|brl }}</span>
+          <span class="text-red money-mask">Gastos: {{ selected_day_expense|brl }}</span>
+          {% if selected_day_hidden_count > 0 %}
+          <span class="text-muted">({{ selected_day_hidden_count }} oculto(s) pelo filtro)</span>
+          {% endif %}
+        {% elif selected_day_hidden_count > 0 %}
+          <span>{{ selected_day_hidden_count }} item(ns) oculto(s) pelo filtro atual</span>
         {% else %}
           <span>Sem movimentações neste dia</span>
         {% endif %}
@@ -37,7 +42,11 @@
           hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
           hx-target="#dialog-content"
           hx-swap="innerHTML">
-          <span class="node-row-title">{{ item.title }}</span>
+          <span class="node-row-title">
+            {{ item.title }}
+            {% if item.installment_label %}<span class="mini-tag is-rose">{{ item.installment_label }}</span>{% endif %}
+            {% if item.has_month_amount_override %}<span class="mini-tag is-amber">Ajustado</span>{% endif %}
+          </span>
           <span class="node-row-meta">
             {{ item.category }} · {{ item.owner_label }} ·
             {% if item.is_done %}
@@ -45,18 +54,19 @@
             {% else %}
               Pendente
             {% endif %}
+            {% if item.kind == 'expense' and item.owner == 'couple' and item.paid_by_label %} · {{ item.paid_by_label }}{% endif %}
           </span>
         </button>
-        <span class="node-row-val tabular {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
+        <span class="node-row-val tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
           {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
         </span>
       </li>
       {% endfor %}
     </ul>
-    {% elif selected_day_all_items and filter_mode != 'all' %}
+    {% elif selected_day_hidden_count > 0 %}
     <div class="empty-zone">
       <strong>Itens ocultos pelo filtro atual</strong>
-      <span>Existem {{ selected_day_all_items|length }} lançamento(s) neste dia em outro filtro.</span>
+      <span>Existem {{ selected_day_hidden_count }} lançamento(s) neste dia em outro filtro.</span>
     </div>
     {% else %}
     <div class="empty-zone">

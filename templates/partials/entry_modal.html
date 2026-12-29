@@ -1,21 +1,30 @@
 <div
   data-kind="{{ form.kind }}"
   data-owner="{{ form.owner }}"
+  data-recurring="{{ '1' if form.is_recurring else '0' }}"
+  data-payment="{{ form.payment_method }}"
   x-data="{
     kind: 'expense',
     owner: 'couple',
+    isRecurring: true,
+    paymentMethod: 'normal',
     confirmDelete: false,
     incomeCats: [],
-    expenseCats: []
+    expenseCats: [],
+    cardNames: []
   }"
   x-init="
     kind = $el.dataset.kind;
     owner = $el.dataset.owner;
+    isRecurring = $el.dataset.recurring === '1';
+    paymentMethod = $el.dataset.payment || 'normal';
     incomeCats = JSON.parse($refs.incomeCatsJson.textContent);
     expenseCats = JSON.parse($refs.expenseCatsJson.textContent);
+    cardNames = JSON.parse($refs.cardNamesJson.textContent);
   ">
   <script type="application/json" x-ref="incomeCatsJson">{{ income_categories|tojson }}</script>
   <script type="application/json" x-ref="expenseCatsJson">{{ expense_categories|tojson }}</script>
+  <script type="application/json" x-ref="cardNamesJson">{{ card_names|tojson }}</script>
   <div class="dialog-head">
     <h2 id="dialog-title" class="dialog-title">
       {% if mode == 'edit' %}Editar lançamento{% else %}Novo lançamento{% endif %}
@@ -38,10 +47,9 @@
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
 
-    {# Tipo: Entrada ou Gasto #}
     <div class="kind-switch" role="radiogroup" aria-label="Tipo de lançamento">
       <label class="kind-option" :class="kind === 'income' ? 'is-income-active' : ''">
-        <input type="radio" name="kind" value="income" x-model="kind" @change="if (owner === 'couple' && '{{ mode }}' === 'create') owner = 'p1'">
+        <input type="radio" name="kind" value="income" x-model="kind" @change="if (owner === 'couple' && '{{ mode }}' === 'create') owner = 'p1'; paymentMethod = 'normal';">
         <span class="col-dot col-dot-green" aria-hidden="true"></span>
         <span>Entrada (renda)</span>
       </label>
@@ -68,7 +76,7 @@
 
     <div class="field-grid-2">
       <div class="field">
-        <label class="field-label" for="entry-amount">Valor (R$)</label>
+        <label class="field-label" for="entry-amount">Valor padrão (R$)</label>
         <input
           id="entry-amount"
           name="amount"
@@ -76,7 +84,7 @@
           inputmode="decimal"
           required
           value="{{ form.amount }}"
-          placeholder="Ex: 1500,00"
+          placeholder="Ex: 1.500,00"
           class="field-input tabular {% if errors.amount %}has-error{% endif %}">
         {% if errors.amount %}<p class="field-error">{{ errors.amount }}</p>{% endif %}
       </div>
@@ -95,6 +103,34 @@
         {% if errors.due_day %}<p class="field-error">{{ errors.due_day }}</p>{% endif %}
       </div>
     </div>
+
+    {% if mode == 'edit' %}
+    <div class="field-grid-2" style="padding:0.65rem 0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+      <div class="field">
+        <label class="field-label" for="entry-month-actual">Valor só em {{ month }} (opc.)</label>
+        <input
+          id="entry-month-actual"
+          name="month_actual_amount"
+          type="text"
+          inputmode="decimal"
+          value="{{ form.month_actual_amount }}"
+          placeholder="Deixe vazio p/ padrão"
+          class="field-input tabular {% if errors.month_actual_amount %}has-error{% endif %}">
+        {% if errors.month_actual_amount %}<p class="field-error">{{ errors.month_actual_amount }}</p>{% endif %}
+        <p class="field-hint">Ótimo para contas variáveis sem mudar meses passados.</p>
+      </div>
+      <div class="field" x-show="kind === 'expense'">
+        <label class="field-label" for="entry-month-paid-by">Quem pagou em {{ month }}?</label>
+        <select id="entry-month-paid-by" name="month_paid_by" class="field-input">
+          <option value="" {% if not form.month_paid_by %}selected{% endif %}>Usar padrão / não informado</option>
+          <option value="p1" {% if form.month_paid_by == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if form.month_paid_by == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+          <option value="couple" {% if form.month_paid_by == 'couple' %}selected{% endif %}>Conta conjunta</option>
+        </select>
+        <p class="field-hint">Usado no cálculo do Pix de acerto do casal.</p>
+      </div>
+    </div>
+    {% endif %}
 
     <div class="field-grid-2">
       <div class="field">
@@ -140,9 +176,78 @@
       </div>
 
       <label class="checkbox-row">
-        <input type="checkbox" name="is_recurring" value="1" {% if form.is_recurring %}checked{% endif %}>
+        <input type="checkbox" name="is_recurring" value="1" x-model="isRecurring">
         <span>Repetir todo mês</span>
       </label>
+    </div>
+
+    <div class="field" x-show="isRecurring" x-cloak>
+      <label class="field-label" for="entry-end-month">Termina em (opcional)</label>
+      <input
+        id="entry-end-month"
+        name="end_month"
+        type="month"
+        value="{{ form.end_month }}"
+        class="field-input tabular {% if errors.end_month %}has-error{% endif %}">
+      {% if errors.end_month %}<p class="field-error">{{ errors.end_month }}</p>{% endif %}
+      <p class="field-hint">Deixe em branco para repetir sem data final (ou para reabrir uma conta encerrada).</p>
+    </div>
+
+    <div x-show="kind === 'expense'" x-cloak style="display:flex;flex-direction:column;gap:0.75rem;padding-top:0.55rem;border-top:1px solid #f0e3e1;">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="entry-payment">Forma de pagamento</label>
+          <select id="entry-payment" name="payment_method" x-model="paymentMethod" class="field-input">
+            <option value="normal">Normal (conta/Pix/débito)</option>
+            <option value="card">Cartão de crédito</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="entry-default-paid-by">Pago normalmente por</label>
+          <select id="entry-default-paid-by" name="default_paid_by" class="field-input">
+            <option value="" {% if not form.default_paid_by %}selected{% endif %}>Não definido</option>
+            <option value="p1" {% if form.default_paid_by == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+            <option value="p2" {% if form.default_paid_by == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+            <option value="couple" {% if form.default_paid_by == 'couple' %}selected{% endif %}>Conta conjunta</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-grid-2" x-show="paymentMethod === 'card'" x-cloak>
+        <div class="field">
+          <label class="field-label" for="entry-card-name">Qual cartão (opc.)</label>
+          <input
+            id="entry-card-name"
+            name="card_name"
+            type="text"
+            maxlength="40"
+            list="card-suggestions"
+            value="{{ form.card_name }}"
+            placeholder="Ex: Nubank, Itaú"
+            class="field-input">
+          <datalist id="card-suggestions">
+            <template x-for="c in cardNames" :key="c">
+              <option :value="c"></option>
+            </template>
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="entry-installments">Parcelas (opc.)</label>
+          <input
+            id="entry-installments"
+            name="installment_total"
+            type="number"
+            min="1"
+            max="120"
+            value="{{ form.installment_total }}"
+            placeholder="Ex: 10 (define o fim)"
+            class="field-input tabular {% if errors.installment_total %}has-error{% endif %}">
+          {% if errors.installment_total %}<p class="field-error">{{ errors.installment_total }}</p>{% endif %}
+          <p class="field-hint">O valor acima é o de cada parcela.</p>
+        </div>
+      </div>
     </div>
 
     <div class="field">
@@ -172,6 +277,7 @@
           hx-swap="innerHTML">
           Só neste mês
         </button>
+        {% if form.start_month < month %}
         <button
           type="button"
           class="btn btn-sm btn-outline"
@@ -181,6 +287,7 @@
           hx-swap="innerHTML">
           Daqui para frente
         </button>
+        {% endif %}
         {% endif %}
         <button
           type="button"

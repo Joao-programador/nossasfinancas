@@ -5,7 +5,10 @@
   var hasPlayedInitial = false;
   var resizeTimer = null;
   var pendingAnimateFlows = false;
+  var savedOpenCats = [];
+  var savedFocusId = null;
   var SVG_NS = "http://www.w3.org/2000/svg";
+  var PRIVACY_KEY = "nossas_financas_privacy";
 
   function prefersReduced() {
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -38,6 +41,35 @@
 
   window.hideGlobalError = hideGlobalError;
 
+  function applyPrivacyState(enabled) {
+    document.body.classList.toggle("privacy-mode", !!enabled);
+    document.querySelectorAll("[data-privacy-toggle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+      btn.setAttribute("title", enabled ? "Mostrar valores (p)" : "Esconder valores (p)");
+    });
+  }
+
+  function togglePrivacyMode() {
+    var next = !document.body.classList.contains("privacy-mode");
+    applyPrivacyState(next);
+    try {
+      window.localStorage.setItem(PRIVACY_KEY, next ? "1" : "0");
+    } catch (e) {}
+  }
+
+  window.togglePrivacyMode = togglePrivacyMode;
+
+  function selectCalendarCell(btn) {
+    document.querySelectorAll("[data-cal-day]").forEach(function (b) {
+      b.classList.remove("is-selected");
+      b.setAttribute("aria-pressed", "false");
+    });
+    btn.classList.add("is-selected");
+    btn.setAttribute("aria-pressed", "true");
+  }
+
+  window.selectCalendarCell = selectCalendarCell;
+
   function openDialog() {
     var dlg = document.getElementById("app-dialog");
     if (!dlg) return;
@@ -51,7 +83,7 @@
         { y: 0, scale: 1, opacity: 1, duration: 0.18, ease: "power2.out", clearProps: "transform,opacity" }
       );
     }
-    var first = dlg.querySelector("input:not([type='hidden']):not([type='radio']), select, textarea");
+    var first = dlg.querySelector("input:not([type='hidden']):not([type='radio']):not([type='file']), select, textarea");
     if (first) {
       window.requestAnimationFrame(function () { first.focus(); });
     }
@@ -66,7 +98,37 @@
 
   window.closeAppDialog = closeDialog;
 
-  // Leitura em lote de geometria + escrita unica via DocumentFragment (zero layout thrash)
+  function snapshotWorkspaceUiState() {
+    savedOpenCats = [];
+    document.querySelectorAll("details.cat-node[open][data-cat-key]").forEach(function (el) {
+      savedOpenCats.push(el.getAttribute("data-cat-key"));
+    });
+    var active = document.activeElement;
+    savedFocusId = active && active.id ? active.id : null;
+  }
+
+  function restoreWorkspaceUiState() {
+    if (savedOpenCats.length) {
+      var openSet = {};
+      savedOpenCats.forEach(function (k) { openSet[k] = true; });
+      document.querySelectorAll("details.cat-node[data-cat-key]").forEach(function (el) {
+        if (openSet[el.getAttribute("data-cat-key")]) {
+          el.setAttribute("open", "");
+        }
+      });
+    }
+    if (savedFocusId) {
+      var target = document.getElementById(savedFocusId);
+      if (target && typeof target.focus === "function") {
+        window.requestAnimationFrame(function () {
+          try { target.focus({ preventScroll: true }); } catch (e) {}
+        });
+      }
+    }
+    savedOpenCats = [];
+    savedFocusId = null;
+  }
+
   function drawCanvasFlows(shouldAnimate) {
     var hub = document.querySelector("[data-flow-hub]");
     var leftSvg = document.getElementById("flow-svg-left");
@@ -86,7 +148,6 @@
     var leftNodes = Array.prototype.slice.call(document.querySelectorAll("[data-flow-left]"));
     var rightNodes = Array.prototype.slice.call(document.querySelectorAll("[data-flow-right]"));
 
-    // 1) FASE DE LEITURA
     var hubRect = hub.getBoundingClientRect();
     var lSlotRect = leftSlot.getBoundingClientRect();
     var rSlotRect = rightSlot.getBoundingClientRect();
@@ -109,7 +170,6 @@
 
     var animatedPaths = [];
 
-    // 2) FASE DE ESCRITA (ESQUERDA)
     var lw = Math.max(lSlotRect.width, 1);
     var lh = Math.max(lSlotRect.height, 1);
     leftSvg.setAttribute("viewBox", "0 0 " + lw + " " + lh);
@@ -135,7 +195,6 @@
     });
     leftSvg.replaceChildren(lFrag);
 
-    // 3) FASE DE ESCRITA (DIREITA)
     var rw = Math.max(rSlotRect.width, 1);
     var rh = Math.max(rSlotRect.height, 1);
     rightSvg.setAttribute("viewBox", "0 0 " + rw + " " + rh);
@@ -262,10 +321,10 @@
     if (!hasGsap() || typeof window.ScrollTrigger === "undefined") return;
     window.gsap.registerPlugin(window.ScrollTrigger);
 
-    ["#objetivos", "#calendario"].forEach(function (selector) {
+    ["#objetivos", "#historico", "#calendario"].forEach(function (selector) {
       var section = document.querySelector(selector);
       if (!section) return;
-      var targets = section.querySelectorAll(".goals-alloc-card, .goal-card, .goals-empty-card, .calendar-frame, .side-stack > *");
+      var targets = section.querySelectorAll(".goals-alloc-card, .goal-card, .goals-empty-card, .history-card, .calendar-frame, .side-stack > *");
       if (!targets.length) return;
       window.gsap.from(targets, {
         y: 16,
@@ -284,6 +343,10 @@
   }
 
   function runInitialChoreography() {
+    try {
+      applyPrivacyState(window.localStorage.getItem(PRIVACY_KEY) === "1");
+    } catch (e) {}
+
     bindCherrySway();
     drawCanvasFlows(true);
     var totalEl = document.querySelector("[data-hub-total]");
@@ -355,6 +418,38 @@
     }
   }, true);
 
+  document.addEventListener("keydown", function (ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var dlg = document.getElementById("app-dialog");
+    if (dlg && dlg.open) return;
+    var tag = (ev.target && ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || (ev.target && ev.target.isContentEditable)) {
+      return;
+    }
+    var key = ev.key;
+    if (key === "n" || key === "N") {
+      var btn = document.querySelector("[data-new-entry-trigger]");
+      if (btn) { ev.preventDefault(); btn.click(); }
+    } else if (key === "/") {
+      var sbtn = document.querySelector("[data-search-trigger]");
+      if (sbtn) { ev.preventDefault(); sbtn.click(); }
+    } else if (key === "p" || key === "P") {
+      ev.preventDefault();
+      togglePrivacyMode();
+    } else if (key === "[") {
+      var prevBtn = document.querySelector("[data-nav-prev-month]");
+      if (prevBtn) { ev.preventDefault(); prevBtn.click(); }
+    } else if (key === "]") {
+      var nextBtn = document.querySelector("[data-nav-next-month]");
+      if (nextBtn) { ev.preventDefault(); nextBtn.click(); }
+    } else if (key === "?") {
+      if (window.htmx) {
+        ev.preventDefault();
+        window.htmx.ajax("GET", "/modal/shortcuts", { target: "#dialog-content", swap: "innerHTML" });
+      }
+    }
+  });
+
   document.body.addEventListener("htmx:beforeRequest", function () {
     hideGlobalError();
   });
@@ -365,9 +460,11 @@
       evt.detail.shouldSwap = true;
       evt.detail.isError = false;
     }
+    if (evt.detail.target && evt.detail.target.id === "workspace") {
+      snapshotWorkspaceUiState();
+    }
   });
 
-  // Unico hook pos-swap (evita redesenho duplicado em afterSwap + afterSettle)
   document.body.addEventListener("htmx:afterSwap", function (evt) {
     var target = evt.detail.target;
     if (!target) return;
@@ -386,6 +483,10 @@
       return;
     }
     if (target.id === "workspace") {
+      restoreWorkspaceUiState();
+      try {
+        applyPrivacyState(window.localStorage.getItem(PRIVACY_KEY) === "1");
+      } catch (e) {}
       bindCherrySway();
       scheduleFlows(false);
       animateHubTotal(true);

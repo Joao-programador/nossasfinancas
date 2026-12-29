@@ -1,9 +1,10 @@
+{% from "macros/ui.html" import cherry_icon %}
 <div
   data-income="{{ '%.2f'|format(total_income) }}"
-  data-goals="{{ '%.1f'|format(goals_target_pct) }}"
+  data-goals="{{ goals_target_pct_input }}"
   x-data="{
     income: 0,
-    goalsPct: 0,
+    goalsPct: '',
     rows: [],
     newCat: '',
     newPct: '',
@@ -37,26 +38,21 @@
         this.newCat = '';
         return;
       }
-      this.rows.push({ name: name, pct: this.newPct.trim() || '5' });
+      this.rows.push({ name: name, pct: this.newPct.trim() || '5', macro_name: 'Sem macrocategoria' });
       this.newCat = '';
       this.newPct = '';
     }
   }"
   x-init="
     income = parseFloat($el.dataset.income || '0');
-    goalsPct = $el.dataset.goals === '0.0' ? '' : $el.dataset.goals.replace('.', ',');
+    goalsPct = $el.dataset.goals || '';
     rows = JSON.parse($refs.budgetRowsJson.textContent);
   ">
   <script type="application/json" x-ref="budgetRowsJson">{{ rows|tojson }}</script>
 
   <div class="dialog-head">
     <div style="display:flex;align-items:center;gap:0.5rem;">
-      <svg width="22" height="22" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <path d="M18 8C15.2 13 13 17.6 11.6 21.8M18 8C20.8 13 23 17.6 24.4 22.3" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
-        <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
-        <circle cx="11.5" cy="24.5" r="6.4" fill="#ae2335"></circle>
-        <circle cx="24.5" cy="25.2" r="6.4" fill="#b5305e"></circle>
-      </svg>
+      {{ cherry_icon(22) }}
       <h2 id="dialog-title" class="dialog-title">Metas de % por categoria</h2>
     </div>
     <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
@@ -77,7 +73,6 @@
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
     <input type="hidden" name="selected_day" value="{{ selected_day }}">
 
-    {# Resumo ao vivo da soma de % #}
     <div class="budget-live-summary" :class="totalPct() > 100 ? 'is-over' : ''">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
         <span style="font-size:0.84rem;font-weight:700;">
@@ -107,14 +102,18 @@
     </div>
 
     {% if error_message %}
-    <p class="field-error" style="background:var(--red-tint);border:1px solid var(--red-border);padding:0.55rem 0.7rem;border-radius:var(--radius-sm);">{{ error_message }}</p>
+    <p class="field-error" role="alert" style="background:var(--red-tint);border:1px solid var(--red-border);padding:0.55rem 0.7rem;border-radius:var(--radius-sm);">{{ error_message }}</p>
     {% endif %}
 
     <div class="budget-rows-list">
       <template x-for="(row, idx) in rows" :key="row.name">
         <div class="budget-edit-row">
           <input type="hidden" name="cat_name" :value="row.name">
-          <label class="budget-row-label" :for="'bud-' + idx" x-text="row.name"></label>
+          <input type="hidden" name="cat_macro" :value="row.macro_name || 'Sem macrocategoria'">
+          <div style="min-width:0;">
+            <label class="budget-row-label" :for="'bud-' + idx" x-text="row.name" style="display:block;"></label>
+            <span style="display:block;font-size:0.7rem;color:var(--ink-muted);" x-text="row.macro_name"></span>
+          </div>
           <div class="budget-input-group">
             <input
               :id="'bud-' + idx"
@@ -130,7 +129,6 @@
         </div>
       </template>
 
-      {# Linha especial: Objetivos #}
       <div class="budget-edit-row is-goals-row">
         <label class="budget-row-label" for="bud-goals" style="color:var(--rose-dark);">Objetivos (metas)</label>
         <div class="budget-input-group">
@@ -148,7 +146,6 @@
       </div>
     </div>
 
-    {# Adicionar nova categoria #}
     <div style="display:flex;gap:0.45rem;align-items:flex-end;flex-wrap:wrap;padding-top:0.4rem;border-top:1px solid #f0e3e1;">
       <div class="field" style="flex:1 1 180px;">
         <label class="field-label" for="new-bud-cat">Nova categoria (opcional)</label>

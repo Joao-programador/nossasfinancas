@@ -1,0 +1,193 @@
+<div id="notes-list-card" class="notes-sheet">
+  <form
+    class="notes-add-form"
+    hx-post="/notes"
+    hx-target="#notes-list-card"
+    hx-swap="outerHTML">
+    <div class="notes-input-main">
+      <label class="sr-only" for="note-text">Anotar gasto a cortar ou ideia</label>
+      <input
+        id="note-text"
+        name="text"
+        type="text"
+        maxlength="140"
+        value="{{ notes_form.text if notes_form else '' }}"
+        placeholder="Ex: Cortar delivery na semana, renegociar internet, cancelar app parado..."
+        class="field-input"
+        autocomplete="off">
+    </div>
+    <div class="notes-controls-row">
+      <select name="kind" class="field-input notes-select" aria-label="Tipo de anotação">
+        <option value="cut" {% if (notes_form.kind if notes_form else 'cut') == 'cut' %}selected{% endif %}>Cortar</option>
+        <option value="adjust" {% if (notes_form.kind if notes_form else '') == 'adjust' %}selected{% endif %}>Revisar</option>
+        <option value="idea" {% if (notes_form.kind if notes_form else '') == 'idea' %}selected{% endif %}>Ideia</option>
+      </select>
+      <input
+        name="estimated_saving"
+        type="text"
+        inputmode="decimal"
+        value="{{ notes_form.estimated_saving if notes_form else '' }}"
+        placeholder="R$/mês (opc.)"
+        aria-label="Economia estimada por mês em reais (opcional)"
+        class="field-input tabular notes-est-input">
+      <select name="owner" class="field-input notes-select" aria-label="De quem é">
+        <option value="couple" {% if (notes_form.owner if notes_form else 'couple') == 'couple' %}selected{% endif %}>Casal</option>
+        <option value="p1" {% if (notes_form.owner if notes_form else '') == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+        <option value="p2" {% if (notes_form.owner if notes_form else '') == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+      </select>
+      <button type="submit" class="btn btn-rose">Anotar</button>
+    </div>
+    {% if notes_error %}
+    <p class="field-error" role="alert" style="margin-top:0.2rem;">{{ notes_error }}</p>
+    {% endif %}
+  </form>
+
+  {% if notes_potential_saving > 0 %}
+  <div class="notes-saving-bar tabular">
+    <span>Economia potencial dos itens em aberto (não altera o saldo oficial ainda):</span>
+    <strong class="text-green money-mask">{{ notes_potential_saving|brl }}/mês</strong>
+  </div>
+  {% endif %}
+
+  {% if notes_items %}
+  <ul class="notes-list">
+    {% for n in notes_items %}
+    <li class="notes-row {% if n.is_done %}is-done{% endif %}" x-data="{ editNote: false, confirmDelNote: false }">
+      <div class="notes-row-main-line">
+        <button
+          type="button"
+          class="check-btn {% if n.is_done %}is-checked-income{% endif %}"
+          hx-post="/notes/{{ n.id }}/toggle"
+          hx-target="#notes-list-card"
+          hx-swap="outerHTML"
+          aria-label="{% if n.is_done %}Reabrir{% else %}Marcar como feito{% endif %}: {{ n.text }}">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </button>
+
+        <div class="notes-row-content">
+          <span class="notes-row-text">{{ n.text }}</span>
+          <div class="notes-row-meta">
+            <span class="notes-tag is-{{ n.kind }}">
+              {% if n.kind == 'cut' %}Cortar{% elif n.kind == 'adjust' %}Revisar{% else %}Ideia{% endif %}
+            </span>
+            <span class="owner-chip {% if n.owner == 'couple' %}is-couple{% elif n.owner == 'p1' %}is-p1{% endif %}">{{ n.owner_label }}</span>
+            {% if n.estimated_saving %}
+            <span class="tabular text-green money-mask" style="font-size:0.76rem;font-weight:700;">~{{ n.estimated_saving|brl }}/mês</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="notes-row-actions">
+          <button
+            type="button"
+            class="btn-icon"
+            hx-get="/modal/entry/new?kind=expense&owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&amount={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}"
+            hx-target="#dialog-content"
+            hx-swap="innerHTML"
+            aria-label="Transformar {{ n.text }} em gasto"
+            title="Virar gasto">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="btn-icon"
+            hx-get="/modal/goal/new?owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&monthly={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}"
+            hx-target="#dialog-content"
+            hx-swap="innerHTML"
+            aria-label="Transformar {{ n.text }} em objetivo"
+            title="Virar objetivo">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="12" cy="12" r="4"></circle>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="btn-icon"
+            @click="editNote = !editNote; confirmDelNote = false;"
+            :aria-expanded="editNote ? 'true' : 'false'"
+            aria-label="Editar anotação {{ n.text }}"
+            title="Editar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="btn-icon danger"
+            @click="confirmDelNote = !confirmDelNote; editNote = false;"
+            aria-label="Excluir anotação {{ n.text }}"
+            title="Excluir">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <form
+        x-show="editNote"
+        x-cloak
+        class="notes-inline-edit"
+        hx-post="/notes/{{ n.id }}"
+        hx-target="#notes-list-card"
+        hx-swap="outerHTML">
+        <input name="text" type="text" maxlength="140" value="{{ n.text }}" required aria-label="Texto da anotação" class="field-input" style="min-height:36px;flex:2 1 180px;">
+        <select name="kind" aria-label="Tipo" class="field-input notes-select" style="min-height:36px;">
+          <option value="cut" {% if n.kind == 'cut' %}selected{% endif %}>Cortar</option>
+          <option value="adjust" {% if n.kind == 'adjust' %}selected{% endif %}>Revisar</option>
+          <option value="idea" {% if n.kind == 'idea' %}selected{% endif %}>Ideia</option>
+        </select>
+        <input
+          name="estimated_saving"
+          type="text"
+          inputmode="decimal"
+          value="{% if n.estimated_saving %}{{ ('%.2f'|format(n.estimated_saving)).replace('.', ',') }}{% endif %}"
+          placeholder="R$/mês"
+          aria-label="Economia estimada"
+          class="field-input tabular notes-est-input"
+          style="min-height:36px;">
+        <select name="owner" aria-label="Responsável" class="field-input notes-select" style="min-height:36px;">
+          <option value="couple" {% if n.owner == 'couple' %}selected{% endif %}>Casal</option>
+          <option value="p1" {% if n.owner == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if n.owner == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+        </select>
+        <button type="submit" class="btn btn-rose btn-sm" style="min-height:36px;">Salvar</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="min-height:36px;" @click="editNote = false">Cancelar</button>
+      </form>
+
+      <div x-show="confirmDelNote" x-cloak class="delete-box" style="margin-top:0.45rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <span style="font-size:0.8rem;color:var(--red-dark);font-weight:600;">Excluir "{{ n.text }}"?</span>
+          <div style="display:flex;gap:0.4rem;">
+            <button
+              type="button"
+              class="btn btn-sm"
+              style="background:var(--red);color:#fff;"
+              hx-delete="/notes/{{ n.id }}"
+              hx-params="none"
+              hx-target="#notes-list-card"
+              hx-swap="outerHTML">Confirmar</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="confirmDelNote = false">Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-zone" style="padding:1rem 1.05rem;">
+    <strong>Folha em branco para pensar junto</strong>
+    <span>Anotem gastos que vocês querem cortar, assinaturas para cancelar ou ideias para o próximo mês, mesmo que ainda não tenham sido lançados no Canvas.</span>
+  </div>
+  {% endif %}
+</div>

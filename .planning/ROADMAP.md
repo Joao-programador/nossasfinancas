@@ -6,56 +6,39 @@
 
 ### M1: Fundação Single-Page e Canvas Visual
 - **Status:** Concluído (`b9d0b82`)
-- **Escopo entregue:**
-  - Servidor FastAPI + Jinja2 + HTMX + SQLite local (`financas.db`).
-  - Canvas visual de 3 colunas com curvas SVG Bézier proporcionais (Fontes de renda -> Resumo do casal -> Destinos de gasto + Sobra).
-  - Regras de divisão do casal: Proporcional à renda, 50/50 e Percentual manual.
-  - Calendário mensal (`Dom` a `Sáb`) com filtros, painel do dia selecionado, pendências, ajuste de dia 31 em meses curtos e exportação CSV UTF-8.
+- **Escopo entregue:** FastAPI + Jinja2 + HTMX + SQLite, Canvas 3 colunas com curvas SVG Bézier, divisão do casal, calendário mensal e exportação CSV.
 
 ### M2: Objetivos, Tema Cerejas, Tipografia Caderninho, GSAP e Performance
 - **Status:** Concluído (`b9d0b82`)
-- **Escopo entregue:**
-  - Seção `#objetivos` com meta total, valor acumulado, aporte mensal editável inline por mês, estimativa de prazo e snapshot mensal (evitando distorcer meses passados).
-  - Identidade visual "Caderninho de Cerejas" (paleta verde matcha, rosa peônia e vermelho cereja sobre papel creme-rosa pontilhado com lavagens em aquarela e galhos botânicos SVG).
-  - Pareamento tipográfico `Kalam` (títulos e escrita de caderno) + `DM Sans` (`tabular-nums` para valores e percentuais).
-  - Coreografia GSAP + ScrollTrigger com respeito a `prefers-reduced-motion: reduce`.
-  - Otimizações: remoção do Tailwind Play CDN runtime watcher, `GZipMiddleware`, `Cache-Control` para `/static/`, pragmas SQLite para OneDrive, leitura em lote/escrita via `DocumentFragment` nas curvas SVG e `hx-params="none"` nos botões `DELETE`.
+- **Escopo entregue:** Seção `#objetivos` com snapshot mensal, tema Caderninho de Cerejas, `Kalam` + `DM Sans`, GSAP + ScrollTrigger e otimizações de performance.
 
 ### M3: Metas %, Conta Final no Bolso e Caderno de Cortes
 - **Status:** Concluído (`b7f81d1`)
-- **Escopo entregue:**
-  - Modal `Metas %` com soma ao vivo em Alpine.js, bloqueio `422` acima de `100%`, marcador vertical nas barras e edição inline de `%` dentro de cada categoria do Canvas.
-  - Cartões passo a passo `#sobra-individual` ("Quanto sobra no bolso de cada um?") somando gastos compartilhados + individuais + objetivos compartilhados + individuais.
-  - Seção `#notas` ("Caderno de cortes e ideias") com checklist nominal (Cortar / Revisar / Ideia + economia potencial estimada sem alterar o saldo oficial) e bloco pautado livre salvo em `settings.free_notes`.
+- **Escopo entregue:** Modal `Metas %` com soma ao vivo, cartões `#sobra-individual` e seção `#notas`.
 
 ### M4: Seção de Categorias e Macrocategorias
 - **Status:** Concluído (`a1ea1fd`)
-- **Escopo entregue:**
-  - Tabelas `macro_categories` e `categories` com sincronização segura (zero macrocategorias pré-criadas; usuário define e agrupa livremente).
-  - Seção `#categorias` com barra de soma `%` das macros, cor semântica, opção `Incluir Objetivos`, barra real vs meta com marcador vertical, aviso quando metas das filhas passam do teto da macro, renomeio propagado para `entries` e exclusão segura com categoria de destino.
-  - Selo discreto da macrocategoria nos cards do Canvas.
+- **Escopo entregue:** Tabelas `macro_categories` e `categories`, renomeio propagado, exclusão segura e selo nos cards do Canvas.
 
 ### M5: Adequação ao GSD e Documentação Ampla
-- **Status:** Concluído
-- **Escopo entregue:**
-  - Estrutura `.planning/` (`STATE.md`, `ROADMAP.md`, `CONVENTIONS.md`).
-  - Documentação completa na raiz: `README.md`, `PRODUCT.md`, `ARCHITECTURE.md` e ampliação profunda de `DESIGN.md`.
+- **Status:** Concluído (`127f4b2`)
+- **Escopo entregue:** Estrutura `.planning/`, `README.md`, `PRODUCT.md`, `ARCHITECTURE.md` e ampliação de `DESIGN.md`.
 
----
+### M6: Correções Críticas, Segurança, Testes e Auditoria Visual
+- **Status:** Concluído (29/12/2026)
+- **Escopo entregue:**
+  - Parser `Decimal` (`parse_brl_amount`), teto `100%` em todas as rotas, `end_month` no modal de lançamentos, erros `sqlite3.IntegrityError`, trava de objetivo guardado e proteção do rascunho livre de `#notas`.
+  - Suporte a `FINANCAS_DB_PATH`, backups rotativos automáticos, middleware CSRF/Origin, CSP/headers de segurança e sanitização CSV.
+  - Suíte `tests/test_app.py` (12 testes), `requirements.txt` pinado, `HX-Push-Url`, erros `422` inline, preservação de `<details>`, ARIA do calendário, contraste WCAG e auditoria visual multi-viewport (`1440px`, `1024px`, `820px`, `390px`, `320px`).
+
+### M7: Recursos de Casal, Offline Completo e Modularização
+- **Status:** Concluído (29/12/2026)
+- **Escopo entregue:**
+  - Migração versionada `PRAGMA user_version = 2` (unificando metas em `categories.target_pct`).
+  - Valor realizado por mês (`actual_amount`), cartão de crédito e parcelas (`Nx`), `paid_by` + Pix de acerto rápido e divisão mensalizada (`month_settings`).
+  - Evolução 6/12 meses em SVG (`#historico`), backup/restauração JSON, busca global (`/`), filtro por macrocategoria/status, reordenação de macros (`sort_order`), ritmo por prazo (`due_month`), edição/conversão em `#notas`, modo privacidade (`p`) e atalhos (`?`).
+  - Vendorização completa em `static/vendor/` (100% offline) + `manifest.webmanifest`.
+  - Modularização `core/`, `repositories/`, `services/`, `routers/`, `templates/macros/ui.html` e `app.py` enxuto.
 
 ## Próximos Milestones Planejáveis
-
-### M6: Auditoria Visual Multi-Viewport e Polimento
-- **Objetivo:** Inspecionar visualmente o app real em `1440x900`, `1024x768`, `820x1180`, `390x844` e `320px`, fechando o item `R-35` do Delivery Gate `antislop`.
-- **Itens candidatos:**
-  - Revisar alinhamento dos galhos botânicos de cereja em telas menores e ultrawide.
-  - Conferir overflow, contraste real renderizado e área de toque (`>= 44px`) no mobile.
-  - Opcional: adicionar **Tailwind Standalone CLI** somente se houver necessidade real de utilitários extras (sem Node.js).
-
-### M7: Continuidade, Backup e Visão Comparativa
-- **Objetivo:** Facilitar planejamento de médio/longo prazo e segurança dos dados locais.
-- **Itens candidatos:**
-  - Exportação e importação de backup completo em JSON (além do CSV mensal).
-  - Comparativo mês anterior vs mês atual (somente quando houver lançamentos reais nos dois meses).
-  - Reordenação de macrocategorias na seção `#categorias`.
-  - Filtros por macrocategoria no calendário e no Canvas.
+- **M8 (Opcional):** Importação de extrato CSV/OFX de bancos e cartões com sugestão automática de categoria, além de metas sazonais/recorrentes com ajuste em lote.

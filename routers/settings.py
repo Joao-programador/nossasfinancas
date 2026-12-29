@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Form, Query, Request
+from fastapi.responses import HTMLResponse
+
+from repositories.connection import db_session
+from repositories.settings import (
+    clear_month_split_override,
+    get_effective_split,
+    get_settings,
+    set_month_split_override,
+    update_settings,
+    update_split_mode,
+)
+from routers.web import templates
+from services.finance import build_workspace_context
+from services.formatting import month_label_short, valid_month
+
+router = APIRouter()
+
+
+@router.get("/modal/settings", response_class=HTMLResponse)
+def modal_settings(
+    request: Request,
+    month: str | None = Query(default=None),
+    filter: str = Query(default="all"),
+    day: int | None = Query(default=None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    with db_session() as conn:
+        settings = get_settings(conn)
+        eff = get_effective_split(conn, target_month, settings)
+    return templates.TemplateResponse(
+        request,
+        "partials/settings_modal.html",
+        {
+            "month": target_month,
+            "month_label_short": month_label_short(target_month),
+            "filter_mode": filter,
+            "selected_day": day or 1,
+            "settings": {
+                **settings,
+                "split_mode": eff["split_mode"],
+                "custom_p1_pct": eff["custom_p1_pct"],
+            },
+            "is_month_override": eff["is_month_override"],
+            "errors": {},
+        },
+    )
+
+
+@router.post("/settings", response_class=HTMLResponse)
+def update_settings_route(
+    request: Request,
+    partner1_name: str = Form(""),
+    partner2_name: str = Form(""),
+    split_mode: str = Form("proportional"),
+    custom_p1_pct: str = Form("50"),
+    apply_scope: str = Form("global"),
+    view_month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    errors: dict[str, str] = {}
+    p1 = partner1_name.strip()
+    p2 = partner2_name.strip()
+    if not p1:
+        errors["partner1_name"] = "Informe o nome da pessoa 1."
+    elif len(p1) > 28:
+        errors["partner1_name"] = "Use até 28 caracteres."
+
+    if not p2:
+        errors["partner2_name"] = "Informe o nome da pessoa 2."
+    elif len(p2) > 28:
+        errors["partner2_name"] = "Use até 28 caracteres."
+
+    mode = split_mode if split_mode in ("proportional", "equal", "custom") else "proportional"
+    try:
+        pct = float(custom_p1_pct.strip().replace(",", "."))
+        if not 0.0 <= pct <= 100.0:
+            raise ValueError()
+    except ValueError:
+        pct = 50.0
+        if mode == "custom":
+            errors["custom_p1_pct"] = "Digite um percentual entre 0 e 100."
+
+    target_month = valid_month(view_month)
+    if errors:
+        resp = templates.TemplateResponse(
+            request,
+            "partials/settings_modal.html",
+            {
+                "month": target_month,
+                "month_label_short": month_label_short(target_month),
+                "filter_mode": filter_mode,
+                "selected_day": selected_day or 1,
+                "settings": {
+                    "partner1_name": p1,
+                    "partner2_name": p2,
+                    "split_mode": mode,
+                    "custom_p1_pct": pct,
+                },
+                "is_month_override": apply_scope == "month",
+                "errors": errors,
+            },
+            status_code=422,
+        )
+        resp.headers["HX-Retarget"] = "#dialog-content"
+        resp.headers["HX-Reswap"] = "innerHTML"
+        return resp
+
+    if apply_scope == "month":
+        # Atualiza nomes globalmente, mas aplica a regra de divisao apenas neste mes
+        with db_session() as conn:
+            current = get_settings(conn)
+        update_settings(p1, p2, current["split_mode"], float(current["custom_p1_pct"]))
+        set_month_split_override(target_month, mode, round(pct, 1))
+    else:
+        update_settings(p1, p2, mode, round(pct, 1))
+        clear_month_split_override(target_month)
+
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    response.headers["HX-Trigger"] = "closeModal"
+    return response
+
+
+@router.post("/settings/split", response_class=HTMLResponse)
+def quick_split_route(
+    request: Request,
+    split_mode: str = Form("proportional"),
+    apply_scope: str = Form("month"),
+    month: str = Form(""),
+    filter_mode: str = Form("all"),
+    selected_day: int | None = Form(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    mode = split_mode if split_mode in ("proportional", "equal", "custom") else "proportional"
+    if apply_scope == "month":
+        with db_session() as conn:
+            eff = get_effective_split(conn, target_month)
+        set_month_split_override(target_month, mode, float(eff["custom_p1_pct"]))
+    else:
+        update_split_mode(mode)
+        clear_month_split_override(target_month)
+    ctx = build_workspace_context(target_month, filter_mode, selected_day)
+    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+
+
+@router.delete("/settings/month-split", response_class=HTMLResponse)
+def reset_month_split_route(
+    request: Request,
+    month: str = Query(""),
+    filter: str = Query("all"),
+    day: int | None = Query(None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    clear_month_split_override(target_month)
+    ctx = build_workspace_context(target_month, filter, day)
+    response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    response.headers["HX-Trigger"] = "closeModal"
+    return response

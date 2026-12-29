@@ -1,0 +1,37 @@
+<div id="search-results">
+  {% if results %}
+  <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+    {% for item in results %}
+    <li class="node-row">
+      <button
+        type="button"
+        class="node-row-main"
+        hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        <span class="node-row-title">
+          {{ item.title }}
+          {% if item.card_name %}<span class="mini-tag">{{ item.card_name }}</span>{% endif %}
+          {% if item.installment_total %}<span class="mini-tag is-rose">{{ item.installment_total }}x</span>{% endif %}
+        </span>
+        <span class="node-row-meta tabular">
+          {{ item.category }} · {{ item.owner_label }} · Dia {{ "%02d"|format(item.due_day) }} · Desde {{ item.start_label }}
+        </span>
+      </button>
+      <span class="node-row-val tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
+        {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif q.strip() %}
+  <div class="empty-zone" style="border:1px dashed var(--border);border-radius:var(--radius-sm);">
+    <strong>Nada encontrado para "{{ q }}"</strong>
+    <span>Tente outro nome, categoria ou cartão.</span>
+  </div>
+  {% else %}
+  <div class="empty-zone" style="border:1px dashed var(--border);border-radius:var(--radius-sm);">
+    <span>Digite pelo menos uma palavra para pesquisar em todos os meses cadastrados.</span>
+  </div>
+  {% endif %}
+</div>

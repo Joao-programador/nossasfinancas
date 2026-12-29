@@ -1,0 +1,244 @@
+{% macro cherry_icon(size=22, css_class="", sway=false) -%}
+<svg class="{{ css_class }}{% if sway %} cherry-sway{% endif %}" width="{{ size }}" height="{{ size }}" viewBox="0 0 36 36" fill="none" aria-hidden="true" style="flex-shrink:0;">
+  <path d="M18 8C15.2 13.2 13 17.8 11.6 22" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+  <path d="M18 8C20.8 13.2 23 17.8 24.4 22.5" stroke="#1b664a" stroke-width="2.5" stroke-linecap="round"></path>
+  <path d="M18 8.2C20.2 3.8 24 2.8 27.5 4C25.6 7.8 22 9.4 18 8.2Z" fill="#2b8a65"></path>
+  <circle cx="11.5" cy="24.4" r="6.8" fill="#ae2335"></circle>
+  <circle cx="24.5" cy="25.2" r="6.8" fill="#b5305e"></circle>
+  <path d="M9.1 22.1A3.3 3.3 0 0 1 11 20.1" stroke="#fcebed" stroke-width="1.6" stroke-linecap="round"></path>
+  <path d="M22.1 22.9A3.3 3.3 0 0 1 24 20.9" stroke="#fbeaf0" stroke-width="1.6" stroke-linecap="round"></path>
+</svg>
+{%- endmacro %}
+
+{% macro entry_row(item, month, filter_mode, selected_day, total_income, total_expenses, show_owner=false, show_pct=true, sign_prefix=false) -%}
+<li class="node-row {% if item.is_done %}is-done{% endif %}">
+  <form hx-post="/entries/{{ item.id }}/toggle-done" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <button
+      type="submit"
+      class="check-btn {% if item.is_done %}{% if item.kind == 'income' %}is-checked-income{% else %}is-checked-expense{% endif %}{% endif %}"
+      aria-label="{% if item.is_done %}Desmarcar{% else %}Marcar{% endif %} {{ item.title }} como {% if item.kind == 'income' %}recebido{% else %}pago{% endif %}"
+      title="{% if item.is_done %}{% if item.kind == 'income' %}Recebido{% else %}Pago{% endif %} (clique para desmarcar){% else %}Marcar como {% if item.kind == 'income' %}recebido{% else %}pago{% endif %}{% endif %}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </svg>
+    </button>
+  </form>
+  <button
+    type="button"
+    class="node-row-main"
+    hx-get="/modal/entry/{{ item.id }}/edit?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML">
+    <span class="node-row-title">
+      {{ item.title }}
+      {% if item.installment_label %}
+      <span class="mini-tag is-rose">{{ item.installment_label }}</span>
+      {% elif item.payment_method == 'card' %}
+      <span class="mini-tag">{{ item.card_name or 'Cartão' }}</span>
+      {% endif %}
+      {% if item.has_month_amount_override %}
+      <span class="mini-tag is-amber" title="Valor ajustado apenas neste mês">Ajustado</span>
+      {% endif %}
+    </span>
+    <span class="node-row-meta tabular">
+      Dia {{ "%02d"|format(item.display_day) }} ·
+      {% if show_owner %}{{ item.owner_label }}{% else %}{{ item.category }}{% endif %}
+      {% if item.is_recurring and not item.installment_label %} · Mensal{% elif not item.installment_label %} · Avulso{% endif %}
+      {% if item.kind == 'expense' and item.owner == 'couple' and item.paid_by_label %} · Pago: {{ item.paid_by_label }}{% endif %}
+    </span>
+  </button>
+  <div class="node-row-amount tabular">
+    <span class="node-row-val money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}">
+      {% if sign_prefix %}{% if item.kind == 'income' %}+{% else %}-{% endif %}{% endif %}{{ item.amount|brl }}
+    </span>
+    {% if show_pct %}
+    <span class="node-row-pct">
+      {% if total_income > 0 %}{{ item.pct_income|pct }}{% elif item.kind == 'expense' and total_expenses > 0 %}{{ item.pct_expenses|pct }}{% else %}0%{% endif %}
+    </span>
+    {% endif %}
+  </div>
+</li>
+{%- endmacro %}
+
+{% macro pocket_card(name, is_rose, split_pct, income_total, shared_expenses, shared_share, personal_expenses, shared_goals_monthly, shared_goals_share, personal_goals, total_commitment, final_leftover, final_pct) -%}
+<article class="pocket-card {% if is_rose %}is-rose{% endif %} {% if income_total > 0 and final_leftover < 0 %}is-deficit{% endif %}">
+  <div class="pocket-card-top">
+    <div class="partner-name-wrap">
+      <span class="initial-badge {% if is_rose %}initial-rose{% else %}initial-green{% endif %}" aria-hidden="true">{{ name[:1]|upper }}</span>
+      <span class="pocket-card-name">{{ name }}</span>
+    </div>
+    <span class="owner-chip {% if is_rose %}is-couple{% else %}is-p1{% endif %} tabular">Parte do casal: {{ split_pct|pct }}</span>
+  </div>
+  <div class="pocket-card-body">
+    <div class="pocket-line tabular">
+      <span class="pocket-line-label"><span class="pocket-line-op text-green">+</span>Entra para {{ name }}</span>
+      <span class="pocket-line-val text-green money-mask">{{ income_total|brl }}</span>
+    </div>
+    <div class="pocket-line tabular">
+      <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Contas do casal ({{ split_pct|pct }} de <span class="money-mask">{{ shared_expenses|brl }}</span>)</span>
+      <span class="pocket-line-val text-red money-mask">-{{ shared_share|brl }}</span>
+    </div>
+    {% if personal_expenses > 0 %}
+    <div class="pocket-line tabular">
+      <span class="pocket-line-label"><span class="pocket-line-op text-red">-</span>Gastos só de {{ name }}</span>
+      <span class="pocket-line-val text-red money-mask">-{{ personal_expenses|brl }}</span>
+    </div>
+    {% endif %}
+    {% if shared_goals_share > 0 %}
+    <div class="pocket-line tabular">
+      <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos do casal ({{ split_pct|pct }} de <span class="money-mask">{{ shared_goals_monthly|brl }}</span>)</span>
+      <span class="pocket-line-val text-rose money-mask">-{{ shared_goals_share|brl }}</span>
+    </div>
+    {% endif %}
+    {% if personal_goals > 0 %}
+    <div class="pocket-line tabular">
+      <span class="pocket-line-label"><span class="pocket-line-op text-rose">-</span>Objetivos só de {{ name }}</span>
+      <span class="pocket-line-val text-rose money-mask">-{{ personal_goals|brl }}</span>
+    </div>
+    {% endif %}
+
+    <div class="pocket-result tabular">
+      <span class="pocket-result-label">
+        {% if final_leftover >= 0 %}= Sobra livre no bolso{% else %}= Falta para fechar{% endif %}
+      </span>
+      <span class="pocket-result-value money-mask {% if final_leftover >= 0 %}text-green{% else %}text-red{% endif %}">
+        {{ final_leftover|abs|brl if final_leftover < 0 else final_leftover|brl }}
+      </span>
+    </div>
+
+    <p class="pocket-sentence tabular">
+      {% if income_total <= 0 and total_commitment <= 0 %}
+        Adicione a renda de {{ name }} acima para fazer a conta automaticamente.
+      {% elif final_leftover >= 0 %}
+        <strong>{{ name }}</strong> paga <span class="money-mask">{{ total_commitment|brl }}</span> no total e fica com <strong class="money-mask">{{ final_leftover|brl }}</strong> livres{% if income_total > 0 %} ({{ final_pct|pct }} do que ganha){% endif %}.
+      {% else %}
+        Faltam <strong class="money-mask">{{ final_leftover|abs|brl }}</strong> para {{ name }} cobrir tudo. Vale reduzir algum gasto/objetivo ou mudar a divisão.
+      {% endif %}
+    </p>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro category_row(ch, is_ungrouped, macro_groups, managed_categories, total_income, month, filter_mode, selected_day, has_any_macro) -%}
+<li class="catmgr-row {% if is_ungrouped %}is-card-item{% endif %}" x-data="{ editCat: false, delCat: false }">
+  <div class="catmgr-row-top">
+    <div style="min-width:0;flex:1;">
+      <span class="catmgr-row-name">{{ ch.name }}</span>
+      <span class="catmgr-row-meta tabular">
+        <span class="money-mask">{{ ch.month_total|brl }}</span> neste mês{% if total_income > 0 %} ({{ ch.month_pct_income|pct }}){% endif %}
+        {% if ch.target_pct > 0 %} · {% if is_ungrouped %}meta{% else %}meta filha{% endif %} {{ ch.target_pct|pct }}{% endif %}
+      </span>
+    </div>
+    {% if is_ungrouped and has_any_macro %}
+    <form
+      hx-post="/categories/{{ ch.id }}"
+      hx-target="#workspace"
+      hx-swap="innerHTML"
+      style="display:flex;align-items:center;gap:0.3rem;">
+      <input type="hidden" name="name" value="{{ ch.name }}">
+      <input type="hidden" name="target_pct" value="{{ ch.target_pct_input }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+      <input type="hidden" name="selected_day" value="{{ selected_day }}">
+      <select
+        name="macro_id"
+        aria-label="Agrupar {{ ch.name }} em"
+        class="field-input"
+        style="min-height:32px;font-size:0.78rem;padding:0.2rem 0.45rem;width:auto;max-width:140px;"
+        onchange="this.form.requestSubmit()">
+        <option value="">Agrupar em...</option>
+        {% for opt in macro_groups %}
+        <option value="{{ opt.id }}">{{ opt.name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    <button
+      type="button"
+      class="btn-icon"
+      @click="editCat = !editCat"
+      :aria-expanded="editCat ? 'true' : 'false'"
+      aria-label="Editar categoria {{ ch.name }}"
+      title="Editar ou mover">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20h9"></path>
+        <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <form
+    x-show="editCat"
+    x-cloak
+    class="catmgr-inline-edit"
+    hx-post="/categories/{{ ch.id }}"
+    hx-target="#workspace"
+    hx-swap="innerHTML">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input name="name" type="text" maxlength="40" value="{{ ch.name }}" required aria-label="Nome" class="field-input" style="min-height:34px;font-size:0.84rem;">
+    <select name="macro_id" aria-label="Macrocategoria" class="field-input" style="min-height:34px;font-size:0.84rem;">
+      <option value="">Sem macro</option>
+      {% for opt in macro_groups %}
+      <option value="{{ opt.id }}" {% if ch.macro_id == opt.id %}selected{% endif %}>{{ opt.name }}</option>
+      {% endfor %}
+    </select>
+    <div style="display:flex;align-items:center;gap:0.2rem;">
+      <input name="target_pct" type="text" inputmode="decimal" value="{{ ch.target_pct_input }}" placeholder="%" aria-label="Meta % opcional" class="field-input tabular" style="min-height:34px;width:58px;text-align:right;font-size:0.82rem;">
+      <span class="text-muted" style="font-size:0.78rem;font-weight:700;">%</span>
+    </div>
+    <button type="submit" class="btn btn-rose btn-sm" style="min-height:34px;">Salvar</button>
+    <button type="button" class="btn btn-red-soft btn-sm" style="min-height:34px;" @click="delCat = !delCat">Excluir</button>
+  </form>
+
+  <div x-show="delCat" x-cloak class="delete-box" style="margin-top:0.4rem;">
+    {% if ch.all_entry_count > 0 %}
+      {% set other_cats = managed_categories|rejectattr('id', 'equalto', ch.id)|list %}
+      {% if other_cats %}
+      <form
+        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-target="#workspace"
+        hx-swap="innerHTML"
+        style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;"
+        x-data="{ moveTo: '' }">
+        <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Mover {{ ch.all_entry_count }} lançamento(s) para:</span>
+        <select name="move_to" x-model="moveTo" class="field-input" style="min-height:32px;font-size:0.8rem;width:auto;">
+          <option value="">Escolha destino...</option>
+          {% for dest in other_cats %}
+          <option value="{{ dest.name }}">{{ dest.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm" style="background:var(--red);color:#fff;" :disabled="!moveTo">Excluir</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+      </form>
+      {% else %}
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">
+          Esta é a única categoria existente e tem {{ ch.all_entry_count }} lançamento(s). Crie outra categoria primeiro para transferir os gastos antes de excluir.
+        </span>
+        <div>
+          <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Entendi</button>
+        </div>
+      </div>
+      {% endif %}
+    {% else %}
+    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+      <span style="font-size:0.78rem;color:var(--red-dark);font-weight:600;">Excluir "{{ ch.name }}"?</span>
+      <button
+        type="button"
+        class="btn btn-sm"
+        style="background:var(--red);color:#fff;"
+        hx-delete="/categories/{{ ch.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-params="none"
+        hx-target="#workspace"
+        hx-swap="innerHTML">Confirmar</button>
+      <button type="button" class="btn btn-sm btn-ghost" @click="delCat = false">Cancelar</button>
+    </div>
+    {% endif %}
+  </div>
+</li>
+{%- endmacro %}

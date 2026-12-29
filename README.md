@@ -1,96 +1,99 @@
 # Nossas Finanças
 
-Aplicativo web local em **página única** para um casal organizar finanças juntos em um visual de **caderninho de cerejas**: quanto cada um ganha por fonte de renda, para onde o dinheiro vai (com percentuais e macrocategorias), quanto sobra no bolso de cada um passo a passo, metas de objetivos, rascunho livre de cortes e calendário mensal de entradas e vencimentos.
+Aplicativo web local e **100% offline** em **página única** para um casal organizar finanças juntos em um visual de **caderninho de cerejas**: quanto cada um ganha, para onde o dinheiro vai (com metas `%`, macrocategorias e cartões), quem pagou o quê (Pix de acerto), quanto sobra no bolso de cada um passo a passo, objetivos com prazo, caderno livre de cortes, evolução mês a mês e calendário mensal.
 
-Construído **100% em Python** (FastAPI + Jinja2 + HTMX + Alpine.js CDN + GSAP CDN + SQLite), **sem Node.js, sem NPM e sem build step JavaScript**, seguindo o fluxo `/gsd-python-workflow`.
+Construído **100% em Python** (FastAPI + Jinja2 + HTMX + Alpine.js + GSAP + SQLite), **tudo vendorizado localmente em `static/vendor/`** (zero CDN obrigatório, zero Node.js, zero build step JavaScript).
 
 ## O que o app faz
 
 1. **Canvas de fluxo do mês (`#canvas`)**
-   - Mostra lado a lado as **fontes de renda** de cada pessoa (e conjuntas, se houver), o **Resumo do casal** no centro e os **destinos de gasto** + **Objetivos do mês** + **Livre após objetivos** à direita.
-   - Conecta tudo com curvas **SVG Bézier** cuja espessura varia proporcionalmente ao valor em `R$`.
-   - Permite alternar a divisão dos gastos e objetivos do casal entre **Proporcional à renda**, **50/50** ou **Percentual manual**.
-   - Permite marcar entradas como recebidas e gastos como pagos direto no canvas.
-   - Inclui o modal **`Metas %`** para alocar percentuais desejados por categoria e para objetivos, com soma ao vivo e marcador vertical nas barras.
+   - Fontes de renda por pessoa (e conjuntas), **Resumo do casal** no centro, **Resumo de cartões** (quando houver), **destinos de gasto** (com filtro por macrocategoria), **Objetivos do mês** e **Livre após objetivos**.
+   - Curvas **SVG Bézier** proporcionais ao valor em `R$`.
+   - Divisão **Proporcional**, **50/50** ou **Manual**, aplicável **apenas ao mês** (`month_settings`) ou como **padrão global**.
+   - Suporte a **valor variável por mês** (`entry_months.actual_amount`), **cartão de crédito** e **parcelamento (`i/N`)** com encerramento automático.
+   - Modal **`Metas %`** com soma ao vivo, agrupamento visual por macrocategoria e bloqueio `422` acima de `100%` em todas as rotas.
 
-2. **Conta final passo a passo (`#sobra-individual`)**
-   - Dois cartões tipo recibo de caderno mostrando sem mistério: `+ Entra`, `- Contas do casal`, `- Gastos individuais`, `- Objetivos` e `= Sobra livre no bolso` de cada pessoa, com uma frase-resumo direta.
+2. **Conta final passo a passo e acerto rápido (`#sobra-individual`)**
+   - Recibos lado a lado (`+ Entra`, `- Contas do casal`, `- Gastos individuais`, `- Objetivos` e `= Sobra livre no bolso`).
+   - Card **Acerto rápido das contas já pagas**, calculando quanto um parceiro transfere ao outro com base em `paid_by`.
 
 3. **Categorias e macrocategorias (`#categorias`)**
-   - Começa sem macrocategorias pré-criadas para o casal definir os próprios grupos (ex.: Essenciais, Lazer, Futuro), cor (`verde`, `rosa` ou `vermelho`), **meta `%` da renda** e opção **`Incluir Objetivos`**.
-   - Permite visualizar, criar, renomear (propagando automaticamente para lançamentos existentes), mover categorias entre macrocategorias e excluir com destino seguro para não perder gastos.
-   - Avisa automaticamente quando a soma das metas das categorias filhas ultrapassa o teto da própria macrocategoria.
+   - Criação, edição, **reordenação (`sort_order`)**, renomeio propagado para lançamentos, exclusão segura com transferência e alerta quando filhas ultrapassam o teto da macro.
+   - `categories.target_pct` é a fonte única de verdade (tabela legada `category_budgets` removida na migração `v1`).
 
 4. **Objetivos do casal (`#objetivos`)**
-   - Meta total, valor já guardado, barra dupla (verde já acumulado + rosa previsto no mês), estimativa de prazo (`~X meses`), ajuste inline de quanto vai **neste mês** e botão **Marcar guardado** com snapshot por mês (alterar o aporte padrão depois não altera meses passados).
+   - Barra dupla (acumulado + previsto no mês), cálculo de **ritmo necessário para o prazo (`due_month`)**, ajuste inline mensal, botão **Voltar ao padrão** e trava contra alteração retroativa em meses já marcados como guardados.
 
 5. **Caderno de cortes e ideias (`#notas`)**
-   - Área livre nominal para anotar gastos que vocês querem **Cortar**, **Revisar** ou **Ideias** (com economia estimada `R$/mês` opcional e responsável), sem afetar o saldo oficial do Canvas.
-   - Bloco pautado de rascunho livre salvo localmente em `settings.free_notes`.
+   - Checklist independente (`Cortar`, `Revisar`, `Ideia`) com edição inline, confirmação antes de excluir e atalhos **Virar gasto** e **Virar objetivo**.
+   - Bloco pautado livre isolado do checklist (nunca perde texto não salvo ao marcar itens) com indicador de alterações não salvas.
 
-6. **Calendário mensal (`#calendario`)**
-   - Grade `Dom` a `Sáb` com indicadores de entradas e gastos, filtros (`Todos`, `Entradas`, `Gastos`, `Casal` e nome de cada pessoa), painel lateral do dia selecionado com criação rápida, lista de próximos pendentes e ajuste automático do dia 31 em meses curtos.
-   - Exportação mensal em **CSV UTF-8 (BOM)** pelo botão no rodapé.
+6. **Evolução mês a mês (`#historico`)**
+   - Gráfico de barras SVG inline de **6 ou 12 meses** e comparativo percentual com o mês anterior.
+
+7. **Calendário mensal (`#calendario`)**
+   - Grade acessível (`role="grid"` / `row` / `gridcell`), filtros por tipo, responsável, status (`Pendentes`, `Pagos`, `Cartão`), macrocategoria e busca textual, além do painel lateral do dia e lista de próximos pendentes.
+
+8. **Produtividade, privacidade e backup**
+   - **Busca global (`/`)**, **Modo privacidade (`p`)** persistido em `localStorage`, **Seletor direto de mês/ano**, **Atalhos de teclado (`?`)** e navegação com URL persistida (`HX-Push-Url`).
+   - **Backup completo JSON** com restauração validada e snapshot automático em `backups/` antes de restaurar ou migrar.
+   - **CSV UTF-8 (BOM)** mensal ou completo, protegido contra *formula injection*.
+   - **Manifest PWA local** (`static/manifest.webmanifest`).
 
 ## Como rodar localmente
 
-Requer apenas **Python 3.11+** (testado em Python 3.14.7).
+Requer **Python 3.11+** (testado em Python 3.14.7).
 
 ```powershell
-# 1. Instalar dependências (caso ainda não estejam instaladas)
+# 1. Instalar dependências (versões pinadas)
 pip install -r requirements.txt
 
-# 2. Subir o servidor local
+# 2. (Opcional) Salvar o banco fora do OneDrive
+$env:FINANCAS_DB_PATH = "$env:LOCALAPPDATA\NossasFinancas\financas.db"
+
+# 3. Subir o servidor local
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Depois abra [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Abra [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
-O banco SQLite `financas.db` é criado e migrado automaticamente na inicialização do servidor, apenas neste computador (ignorado pelo Git em `.gitignore`).
+O banco SQLite `financas.db` é criado e migrado automaticamente (`PRAGMA user_version = 2`) com backup prévio automático em `backups/`.
 
-## Backup e dados
+## Testes automatizados
 
-- **Exportar mês:** clique em `Exportar CSV` no rodapé da página para baixar entradas, gastos e objetivos do mês selecionado.
-- **Backup completo:** copie o arquivo local `financas.db` para uma pasta segura.
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Os testes em `tests/test_app.py` rodam sempre sobre um banco temporário (`tempfile.TemporaryDirectory`) sem tocar nos dados reais.
 
 ## Estrutura do projeto
 
 ```text
 Nossas Finanças/
-├── .planning/                         # Artefatos do fluxo GSD
-│   ├── STATE.md                       # Fase atual, servidor, commits e pendências
-│   ├── ROADMAP.md                     # Milestones concluídos e futuros
-│   └── CONVENTIONS.md                 # Regras de stack, DB, UI e performance
-├── static/
-│   ├── app.css                        # Design tokens, tema caderninho e responsividade
-│   └── app.js                         # Curvas SVG em lote, GSAP e hooks HTMX
+├── core/                  # config.py (FINANCAS_DB_PATH, ASSET_VERSION) e security.py (CSRF, CSP, CSV)
+├── repositories/          # connection.py, migrations.py (v1..v2), entries, goals, categories, notes, settings, backup
+├── services/              # formatting.py (Decimal BRL parser) e finance.py (cálculos, acerto, histórico)
+├── routers/               # pages, entries, settings, goals, budgets, notes, categories + web.py
 ├── templates/
-│   ├── base.html                      # Shell HTML, fontes, galhos de cereja e <dialog>
-│   ├── index.html                     # Entrada da página única
-│   └── partials/
-│       ├── workspace.html             # Canvas, Hub, Pocket Cards e âncoras das seções
-│       ├── categories_section.html    # Gestão de macrocategorias e categorias
-│       ├── budgets_modal.html         # Modal de metas % por categoria e objetivos
-│       ├── entry_modal.html           # Modal de criar/editar entrada ou gasto
-│       ├── goal_modal.html            # Modal de criar/editar objetivo
-│       ├── settings_modal.html        # Modal de nomes do casal e regra de divisão
-│       ├── notes_section.html         # Caderno livre de cortes e bloco pautado
-│       └── day_panel.html             # Painel lateral do dia selecionado no calendário
-├── app.py                             # Rotas FastAPI, cálculos e filtros Jinja2
-├── db.py                              # SQLite, pragmas, migrações e CRUD
-├── requirements.txt                   # Dependências Python
-├── DESIGN.md                          # Sistema visual completo (Caderninho de Cerejas)
-├── PRODUCT.md                         # Visão de produto e regras de negócio
-├── ARCHITECTURE.md                    # Arquitetura técnica, schema e catálogo de rotas
-└── README.md                          # Este guia
+│   ├── base.html          # Shell offline com /static/vendor/ e cache-busting ?v=
+│   ├── index.html
+│   ├── macros/ui.html     # cherry_icon, entry_row, pocket_card, category_row
+│   └── partials/          # Modais e seções parciais HTMX
+├── static/
+│   ├── app.css            # Tokens, tema Caderninho de Cerejas, privacidade e responsivo
+│   ├── app.js             # Curvas SVG, GSAP, estado de <details>, privacidade e atalhos
+│   ├── manifest.webmanifest
+│   └── vendor/            # HTMX, Alpine.js, GSAP, ScrollTrigger e fontes DM Sans / Kalam locais
+├── tests/test_app.py      # Suíte unittest + TestClient (12 testes)
+├── app.py                 # Entrada enxuta FastAPI (38 linhas)
+├── db.py                  # Fachada de compatibilidade para import db
+├── requirements.txt       # Dependências pinadas
+├── AVALIACAO.md           # Checklist completo da avaliação e melhorias concluídas
+├── PRODUCT.md             # Visão de produto e regras de negócio
+├── ARCHITECTURE.md        # Esquema SQLite v2, rotas (46) e segurança
+└── DESIGN.md              # Sistema visual completo
 ```
-
-## Mapa da documentação
-
-- [PRODUCT.md](PRODUCT.md): público, propósito, fluxos e regras de negócio.
-- [DESIGN.md](DESIGN.md): paleta, contraste WCAG, tipografia, componentes, motion e `antislop`.
-- [ARCHITECTURE.md](ARCHITECTURE.md): diagramas, schema SQLite (9 tabelas), 34 rotas HTTP/HTMX e performance.
-- [.planning/STATE.md](.planning/STATE.md) e [.planning/ROADMAP.md](.planning/ROADMAP.md): estado e evolução via `/gsd-python-workflow`.
 
 ## Repositório
 

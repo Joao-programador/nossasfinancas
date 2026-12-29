@@ -1,142 +1,103 @@
 # ARCHITECTURE.md
 
 ## 1. Visão Geral
-O **Nossas Finanças** adota uma arquitetura **Hypermedia-Driven** (Python + Jinja2 + HTMX), com estado persistido em **SQLite** local e renderização parcial no servidor. O JavaScript cliente é mínimo: Alpine.js gerencia apenas estado efêmero de UI (modais, toggles de edição, soma ao vivo no modal de metas `%`), enquanto `static/app.js` cuida do desenho das curvas SVG Bézier, abertura do `<dialog>` nativo e coreografia GSAP.
+O **Nossas Finanças** segue arquitetura **Hypermedia-Driven** em camadas Python puras (`core/`, `repositories/`, `services/`, `routers/`), com `app.py` enxuto (`38` linhas) e fachada `db.py` para compatibilidade. Todos os assets frontend (`HTMX 2.0.4`, `Alpine.js 3.14.8`, `GSAP 3.12.7`, `ScrollTrigger`, fontes `DM Sans` e `Kalam`) ficam vendorizados em `static/vendor/` para operação 100% offline.
 
 ```mermaid
 flowchart LR
-    U["Navegador (HTML + HTMX + Alpine + GSAP)"] -->|"HTTP GET/POST/DELETE"| F["FastAPI (app.py)"]
-    F -->|"GZip + Cache-Control"| U
-    F -->|"build_workspace_context()"| D["SQLite (db.py / financas.db)"]
-    D -->|"rows"| F
-    F -->|"Renderiza partials"| J["Jinja2 (templates/)"]
-    J -->|"HTML parcial (swap) ou 422 retarget"| U
+    U["Navegador (HTML + HTMX + Alpine + GSAP locais)"] -->|"HTTP / CSRF guard"| M["Middleware (core/security.py)"]
+    M --> R["Routers (routers/*.py)"]
+    R --> S["Services (services/finance.py, formatting.py)"]
+    S --> D["Repositories (repositories/*.py)"]
+    D --> DB["SQLite v2 (FINANCAS_DB_PATH)"]
+    R --> J["Jinja2 + Macros (templates/)"]
+    J -->|"HTML parcial / 422 inline / HX-Push-Url"| U
 ```
 
-## 2. Esquema do Banco de Dados (`financas.db`)
-Todas as tabelas são criadas de forma idempotente em `db.init_db()`, com migrações seguras (`PRAGMA table_info(settings)` + `ALTER TABLE` apenas se a coluna faltar) e `PRAGMA foreign_keys = ON`.
+## 2. Esquema do Banco de Dados (`PRAGMA user_version = 2`)
+Migrações versionadas, idempotentes e não destrutivas em `repositories/migrations.py`, com backup automático em `backups/` antes de evoluir bancos existentes.
 
-| Tabela | Propósito | Colunas principais & constraints |
+| Tabela | Propósito | Colunas principais |
 |---|---|---|
-| `settings` | Configuração global (linha única `id=1`) | `partner1_name`, `partner2_name`, `split_mode` (`proportional`/`equal`/`custom`), `custom_p1_pct` (`0..100`), `goals_target_pct` (`0..100`), `free_notes`, `updated_at` |
-| `entries` | Fontes de renda e gastos planejados | `id`, `kind` (`income`/`expense`), `title`, `category`, `owner` (`p1`/`p2`/`couple`), `amount` (`>0`), `due_day` (`1..31`), `is_recurring` (`0`/`1`), `start_month`, `end_month`, `notes`, `created_at` |
-| `entry_months` | Estado mensal por lançamento recorrente | PK(`entry_id`, `month`), `is_done` (`0`/`1`), `is_skipped` (`0`/`1`), FK `ON DELETE CASCADE` |
-| `goals` | Metas de médio e longo prazo | `id`, `title`, `target_amount` (`>0`), `saved_amount` (`>=0`), `monthly_planned` (`>=0`), `owner`, `due_month`, `notes`, `created_at` |
-| `goal_months` | Override e snapshot mensal de aporte | PK(`goal_id`, `month`), `planned_amount` (nullable; congelado ao marcar guardado), `is_contributed` (`0`/`1`), FK `ON DELETE CASCADE` |
-| `macro_categories` | Grupos principais definidos pelo usuário | `id`, `name` (`UNIQUE COLLATE NOCASE`), `target_pct` (`0..100`), `color_key` (`green`/`rose`/`red`), `includes_goals` (`0`/`1`), `sort_order`, `created_at` |
-| `categories` | Categorias de gasto gerenciáveis | `id`, `name` (`UNIQUE COLLATE NOCASE`), `macro_id` (FK `ON DELETE SET NULL`), `target_pct` (`0..100`), `created_at` |
-| `category_budgets` | Espelho compatível de metas `%` por categoria | `category` (PK), `target_pct` (`0..100`), `updated_at` |
-| `notes_plan` | Itens nominais do caderno de cortes | `id`, `text`, `kind` (`cut`/`adjust`/`idea`), `estimated_saving` (nullable), `owner`, `is_done` (`0`/`1`), `created_at` |
+| `settings` | Configuração global (`id=1`) | `partner1_name`, `partner2_name`, `split_mode`, `custom_p1_pct`, `goals_target_pct`, `free_notes`, `updated_at` |
+| `month_settings` | Override mensal de divisão (`v2`) | `month` (PK), `split_mode`, `custom_p1_pct`, `updated_at` |
+| `macro_categories` | Grupos principais ordenáveis | `id`, `name` (`UNIQUE COLLATE NOCASE`), `target_pct`, `color_key`, `includes_goals`, `sort_order`, `created_at` |
+| `categories` | Fonte única de categorias e metas `%` | `id`, `name` (`UNIQUE COLLATE NOCASE`), `macro_id` (FK `ON DELETE SET NULL`), `target_pct`, `created_at` |
+| `entries` | Entradas, gastos, cartões e parcelas | `id`, `kind`, `title`, `category`, `owner`, `amount`, `due_day`, `is_recurring`, `start_month`, `end_month`, `notes`, `payment_method`, `card_name`, `installment_total`, `default_paid_by` |
+| `entry_months` | Estado e valor mensal realizado | PK(`entry_id`, `month`), `is_done`, `is_skipped`, `actual_amount`, `paid_by` |
+| `goals` | Metas de médio e longo prazo | `id`, `title`, `target_amount`, `saved_amount`, `monthly_planned`, `owner`, `due_month`, `notes` |
+| `goal_months` | Override/snapshot mensal de aporte | PK(`goal_id`, `month`), `planned_amount`, `is_contributed` |
+| `notes_plan` | Checklist livre de cortes/ideias | `id`, `text`, `kind`, `estimated_saving`, `owner`, `is_done`, `created_at` |
 
-### Índices
-- `idx_entries_kind_start` em `entries (kind, start_month)`
-- `idx_entry_months_month` em `entry_months (month)`
-- `idx_goal_months_month` em `goal_months (month)`
+*Nota de migração (`v1`):* a antiga tabela espelho `category_budgets` foi mesclada em `categories.target_pct` e removida.
 
-### Pragmas de Performance (ajustados para Windows/OneDrive)
-```sql
-PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 5000;
-PRAGMA synchronous = NORMAL;
-PRAGMA temp_store = MEMORY;
-PRAGMA cache_size = -8000;
-```
+### Modo de Journal e Caminho Configurável
+- `FINANCAS_DB_PATH` define o caminho do banco (padrão: `financas.db` na raiz).
+- Fora do OneDrive: `PRAGMA journal_mode = WAL`.
+- Dentro do OneDrive: `PRAGMA journal_mode = DELETE` (evita corrupção por sincronização de `-wal`/`-shm`), exibindo dica discreta na interface.
+- Backups rotativos (até `5` cópias via `sqlite3.Connection.backup`) salvos em `<dir_do_db>/backups/`.
 
-## 3. Fluxo de Dados e Sincronização
-- **Ao criar/editar gasto (`kind='expense'`):** `db.ensure_category(conn, category)` garante que qualquer categoria nova digitada no modal já passe a existir em `categories` para ser gerenciada em `#categorias`.
-- **Ao renomear uma categoria em `#categorias`:** `db.update_category()` atualiza `categories`, propaga o novo nome em `entries` e limpa/atualiza `category_budgets` na mesma transação.
-- **Ao excluir uma categoria:** se houver lançamentos ligados (`COUNT > 0`), exige `move_to`; transfere os lançamentos primeiro e só então exclui.
-- **Ao salvar metas `%` (`save_budgets` / `set_single_budget`):** sincroniza `categories.target_pct` e `category_budgets`.
-- **Ao inicializar um banco existente (`_sync_categories_from_existing`):** nunca cria macrocategorias; apenas importa nomes de categorias ainda não registrados preservando percentuais já salvos (sem recriar categorias padrão que o usuário já excluiu quando `categories` já tem registros).
+## 3. Catálogo de Rotas (46 rotas de aplicação + `/favicon.ico`)
 
-## 4. Catálogo Completo de Rotas HTTP / HTMX (`app.py`, 34 rotas)
+### `routers/pages.py` (12 rotas + favicon)
+- `GET /health`: status e `schema_version`.
+- `GET /`: página completa.
+- `GET /workspace`: partial do workspace (emite `HX-Push-Url: /?month=...` para manter URL sincronizada).
+- `GET /calendar-day`: painel do dia selecionado (respeita filtros ativos).
+- `GET /history`: gráfico SVG + comparativo (`h=6|12`).
+- `GET /modal/search`, `GET /search`: busca global ao vivo.
+- `GET /modal/shortcuts`: legenda de atalhos de teclado.
+- `GET /modal/backup`, `GET /backup.json`, `POST /backup/restore`: backup completo e restauração transacional.
+- `GET /export.csv`: CSV UTF-8 BOM (`scope=month|full`) com proteção contra *formula injection*.
+- `GET /favicon.ico`: `204 No Content`.
 
-### Sistema e Página
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `GET` | `/health` | JSON | Check simples `{"status": "ok"}` |
-| `GET` | `/` | `index.html` | Renderização inicial da página única |
-| `GET` | `/workspace` | `partials/workspace.html` | Troca parcial de mês, filtro ou recálculo |
-| `GET` | `/calendar-day` | `partials/day_panel.html` | Atualiza apenas o painel do dia selecionado |
-| `GET` | `/export.csv` | `text/csv` (UTF-8 BOM) | Exporta entradas, gastos e objetivos do mês |
+### `routers/entries.py` (7 rotas)
+- `GET /modal/entry/new`, `GET /modal/entry/{entry_id}/edit`
+- `POST /entries`, `POST /entries/{entry_id}`
+- `POST /entries/{entry_id}/toggle-done`, `POST /entries/{entry_id}/paid-by`
+- `DELETE /entries/{entry_id}`
 
-### Lançamentos (Entradas e Gastos)
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `GET` | `/modal/entry/new` | `entry_modal.html` | Abre modal pré-preenchido (`kind`, `owner`, `category`, `day`) |
-| `GET` | `/modal/entry/{entry_id}/edit` | `entry_modal.html` | Abre modal de edição |
-| `POST` | `/entries` | `workspace.html` ou `422` | Valida e cria lançamento (`HX-Trigger: closeModal`) |
-| `POST` | `/entries/{entry_id}` | `workspace.html` ou `422` | Valida e atualiza lançamento |
-| `POST` | `/entries/{entry_id}/toggle-done` | `workspace.html` | Marca/desmarca recebido ou pago no mês |
-| `DELETE` | `/entries/{entry_id}` | `workspace.html` | Remove com `scope=all`, `this_month` ou `from_month` |
+### `routers/settings.py` (4 rotas)
+- `GET /modal/settings`, `POST /settings` (`apply_scope=month|global`)
+- `POST /settings/split`, `DELETE /settings/month-split`
 
-### Configurações do Casal
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `GET` | `/modal/settings` | `settings_modal.html` | Abre edição de nomes e regra de divisão |
-| `POST` | `/settings` | `workspace.html` ou `422` | Salva nomes, modo e `custom_p1_pct` |
-| `POST` | `/settings/split` | `workspace.html` | Alterna rápido entre `proportional` e `equal` |
+### `routers/goals.py` (8 rotas)
+- `GET /modal/goal/new`, `GET /modal/goal/{goal_id}/edit`
+- `POST /goals`, `POST /goals/{goal_id}`, `DELETE /goals/{goal_id}`
+- `POST /goals/{goal_id}/month-amount` (bloqueia `422` se `is_contributed=1`), `DELETE /goals/{goal_id}/month-amount` (volta ao padrão)
+- `POST /goals/{goal_id}/toggle-contributed`
 
-### Objetivos
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `GET` | `/modal/goal/new` | `goal_modal.html` | Abre modal de novo objetivo |
-| `GET` | `/modal/goal/{goal_id}/edit` | `goal_modal.html` | Abre modal de edição de objetivo |
-| `POST` | `/goals` | `workspace.html` ou `422` | Cria objetivo |
-| `POST` | `/goals/{goal_id}` | `workspace.html` ou `422` | Atualiza objetivo |
-| `POST` | `/goals/{goal_id}/month-amount` | `workspace.html` | Salva override do aporte apenas no mês selecionado |
-| `POST` | `/goals/{goal_id}/toggle-contributed` | `workspace.html` | Congela snapshot mensal e soma/subtrai do acumulado |
-| `DELETE` | `/goals/{goal_id}` | `workspace.html` | Remove objetivo e histórico |
+### `routers/budgets.py` (3 rotas)
+- `GET /modal/budgets` (contexto leve sem carregar calendário/notas/histórico)
+- `POST /budgets`, `POST /budgets/single` (ambos validam teto `<= 100%` com `422` inline)
 
-### Metas de Percentual (`%`)
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `GET` | `/modal/budgets` | `budgets_modal.html` | Abre editor em lote com soma ao vivo |
-| `POST` | `/budgets` | `workspace.html` ou `422` | Salva metas `%` (bloqueia soma `> 100%`) |
-| `POST` | `/budgets/single` | `workspace.html` | Ajuste inline de `%` dentro de uma categoria |
+### `routers/notes.py` (5 rotas)
+- `POST /notes`, `POST /notes/freeform` (registrado antes de `/notes/{note_id}`)
+- `POST /notes/{note_id}`, `POST /notes/{note_id}/toggle`, `DELETE /notes/{note_id}`
+- Checklist (`#notes-list-card`) e bloco pautado (`#notes-pad-card`) atualizam de forma independente.
 
-### Caderno Livre (`#notas`)
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `POST` | `/notes` | `notes_section.html` | Cria anotação (`cut`/`adjust`/`idea`) |
-| `POST` | `/notes/{note_id}/toggle` | `notes_section.html` | Marca/desmarca como concluído |
-| `DELETE` | `/notes/{note_id}` | `notes_section.html` | Exclui anotação |
-| `POST` | `/notes/freeform` | `notes_section.html` | Salva texto livre em `settings.free_notes` |
+### `routers/categories.py` (7 rotas)
+- `POST /macros`, `POST /macros/{macro_id}`, `POST /macros/{macro_id}/move`, `DELETE /macros/{macro_id}`
+- `POST /categories`, `POST /categories/{cat_id}`, `DELETE /categories/{cat_id}`
 
-### Macrocategorias e Categorias (`#categorias`)
-| Método | Caminho | Retorno | Função |
-|---|---|---|---|
-| `POST` | `/macros` | `workspace.html` | Cria macrocategoria (`name`, `target_pct`, `color_key`, `includes_goals`) |
-| `POST` | `/macros/{macro_id}` | `workspace.html` | Atualiza macrocategoria |
-| `DELETE` | `/macros/{macro_id}` | `workspace.html` | Exclui macro movendo filhas para Sem macrocategoria |
-| `POST` | `/categories` | `workspace.html` | Cria categoria gerenciável |
-| `POST` | `/categories/{cat_id}` | `workspace.html` | Renomeia (propagando), move de macro ou ajusta `%` |
-| `DELETE` | `/categories/{cat_id}` | `workspace.html` | Exclui categoria (exige `move_to` se houver lançamentos) |
+## 4. Segurança e Performance
+- **Proteção CSRF local (`core/security.py`):** bloqueia `POST`/`PUT`/`PATCH`/`DELETE` com `Sec-Fetch-Site: cross-site` ou `Origin`/`Referer` divergente (`403`).
+- **Headers de segurança:** `Content-Security-Policy` estrito em `'self'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
+- **Sanitização CSV:** prefixo `'` em células textuais iniciadas por `=`, `+`, `-`, `@`, `\t` ou `\r`.
+- **Cache-busting:** `?v=<sha256[:10]>` em CSS, JS e `fonts.css` com `Cache-Control: public, max-age=31536000, immutable`.
+- **Preservação de estado UI:** `static/app.js` preserva `<details data-cat-key>` abertos e foco de teclado em swaps `#workspace`.
 
-## 5. Convenção HTMX e Erros `422`
-- Em erros de validação nos modais (`entries`, `goals`, `settings`, `budgets`), o FastAPI responde com HTTP `422` e os headers nativos `HX-Retarget: #dialog-content` e `HX-Reswap: innerHTML`.
-- No cliente, `static/app.js` intercepta `htmx:beforeSwap` para `status === 422` (`shouldSwap = true; isError = false`), mantendo o modal aberto com os erros inline abaixo dos campos.
-- Em sucesso nos modais, o backend devolve `#workspace` atualizado com `HX-Trigger: closeModal`, fechando o `<dialog>` automaticamente.
-- Botões `hx-delete` posicionados dentro de `<form>` incluem `hx-params="none"` para não serializar campos extras na query string.
-
-## 6. Performance
-- **Sem Tailwind Play CDN em runtime:** removido no `M2` porque seu `MutationObserver` causava stalls a cada swap HTMX. Todo o CSS vive em `static/app.css` (`~7,8 KB` gzip).
-- **Compressão e cache:** `GZipMiddleware(minimum_size=500)` e `Cache-Control: public, max-age=3600` em `/static/*`.
-- **SVG sem layout thrash:** `drawCanvasFlows()` executa todas as leituras `getBoundingClientRect()` em lote antes de montar e inserir os `<path>` via `DocumentFragment`.
-- **Debounce e hook único:** resize com debounce de `100ms`; `htmx:afterSwap` concentra a atualização de SVG/contadores sem duplicar em `htmx:afterSettle`.
-- **Acesso isolado por request:** `db.db_session()` abre uma conexão, comita ou faz rollback e fecha de forma segura com `lifespan` do FastAPI.
-
-## 7. Segurança Local
-- Todas as queries SQL usam placeholders parametrizados (`?`).
-- Autoescape do Jinja2 ativo por padrão nos templates HTML.
-- Arrays/strings dinâmicos entregues ao Alpine.js usam `<script type="application/json">` ou atributos `data-*` (evitando quebra por aspas ou injeção inline).
-- `financas.db` e arquivos auxiliares (`*.db-wal`, `*.db-shm`, `*.db-journal`) são bloqueados no `.gitignore`.
-
-## 8. Testes Automatizados
-A suíte de smoke tests (`verify_app.py` em diretório de scratch fora do repo, ou executável via `TestClient`) roda sobre um banco SQLite temporário (`tempfile.TemporaryDirectory`) sem tocar no `financas.db` real, validando:
-- Ausência de travessões (`EM_DASH: CLEAN`).
-- Estados vazios iniciais e `422` inline nos modais.
-- Matemática proporcional, `50/50`, clamp de fevereiro e fechamento exato por centavo nos bolsos.
-- Snapshot mensal de objetivos.
-- Migração de banco legado sem `goals_target_pct`.
-- CRUD completo de metas `%`, caderno livre, macrocategorias e categorias (incluindo propagação de renomeio e exclusão segura).
+## 5. Testes (`tests/test_app.py`)
+12 testes `unittest` + `TestClient` sobre banco temporário validando:
+- Parser `Decimal` (`1.500`, `1.500,50`, `1,500.50`, rejeição de `1e3`).
+- Normalização `slugify_ascii`.
+- Offline completo (zero CDNs externos), headers de segurança e cache-busting.
+- Teto `<= 100%` em todas as rotas de metas e macros + preservação de erro `422`.
+- `sqlite3.IntegrityError` (`UNIQUE` vs `FOREIGN KEY`) e reordenação `sort_order`.
+- `end_month`, cartões/parcelas (`1/3`, `3/3`), `actual_amount`, `paid_by`/acerto rápido e divisão mensalizada.
+- Trava e reset de objetivos + ritmo de `due_month`.
+- Alvos independentes de `#notas`, edição e preservação de formulário em `422`.
+- Proteção CSRF (`403`), `HX-Push-Url`, sanitização CSV e roundtrip de backup JSON.
+- Migração de banco legado `v0` (incluindo `category_budgets` -> `categories.target_pct`).
+- Busca global e histórico de 12 meses.
+- Ausência de travessões em todo o repositório.

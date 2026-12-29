@@ -3,12 +3,14 @@
   data-pct="{{ settings.custom_p1_pct }}"
   data-p1="{{ settings.partner1_name }}"
   data-p2="{{ settings.partner2_name }}"
-  x-data="{ mode: 'proportional', pct: 50, p1: '', p2: '' }"
+  data-scope="{{ 'month' if is_month_override else 'global' }}"
+  x-data="{ mode: 'proportional', pct: 50, p1: '', p2: '', applyScope: 'global' }"
   x-init="
     mode = $el.dataset.mode;
     pct = Number($el.dataset.pct);
     p1 = $el.dataset.p1;
     p2 = $el.dataset.p2;
+    applyScope = $el.dataset.scope;
   ">
   <div class="dialog-head">
     <h2 id="dialog-title" class="dialog-title">Casal e regra de divisão</h2>
@@ -76,16 +78,52 @@
         <strong class="tabular" x-text="pct + '%'"></strong>
         <span class="text-muted tabular" x-text="'(' + (p2 || 'Pessoa 2') + ' fica com ' + (Math.round((100 - Number(pct)) * 10) / 10) + '%)'"></span>
       </label>
-      <input
-        id="custom-pct"
-        name="custom_p1_pct"
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        x-model="pct"
-        style="width:100%;accent-color:var(--rose);min-height:36px;">
+      <div style="display:flex;align-items:center;gap:0.65rem;">
+        <input
+          id="custom-pct"
+          type="range"
+          min="0"
+          max="100"
+          step="0.5"
+          x-model="pct"
+          style="flex:1;accent-color:var(--rose);min-height:36px;">
+        <input
+          name="custom_p1_pct"
+          type="number"
+          min="0"
+          max="100"
+          step="0.1"
+          aria-label="Percentual numérico da pessoa 1"
+          x-model="pct"
+          class="field-input tabular"
+          style="width:88px;text-align:right;min-height:38px;">
+      </div>
       {% if errors.custom_p1_pct %}<p class="field-error">{{ errors.custom_p1_pct }}</p>{% endif %}
+    </div>
+
+    <div class="field" style="padding:0.65rem 0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+      <span class="field-label">Onde aplicar esta regra de divisão?</span>
+      <label class="checkbox-row" style="min-height:30px;">
+        <input type="radio" name="apply_scope" value="month" x-model="applyScope">
+        <span style="font-size:0.84rem;font-weight:600;">Apenas em {{ month_label_short }} (não altera outros meses)</span>
+      </label>
+      <label class="checkbox-row" style="min-height:30px;">
+        <input type="radio" name="apply_scope" value="global" x-model="applyScope">
+        <span style="font-size:0.84rem;font-weight:600;">Padrão global (todos os meses sem exceção)</span>
+      </label>
+      {% if is_month_override %}
+      <div style="margin-top:0.35rem;">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          hx-delete="/settings/month-split?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+          hx-params="none"
+          hx-target="#workspace"
+          hx-swap="innerHTML">
+          Remover exceção de {{ month_label_short }} e voltar ao padrão
+        </button>
+      </div>
+      {% endif %}
     </div>
 
     <div class="dialog-actions">

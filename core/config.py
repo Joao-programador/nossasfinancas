@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+TEMPLATES_DIR = BASE_DIR / "templates"
+
+
+def resolve_db_path() -> Path:
+    env_path = os.environ.get("FINANCAS_DB_PATH", "").strip()
+    if env_path:
+        return Path(env_path).expanduser().resolve()
+    return (BASE_DIR / "financas.db").resolve()
+
+
+DB_PATH: Path = resolve_db_path()
+
+
+def is_onedrive_path(path: Path | None = None) -> bool:
+    target = str(path if path is not None else DB_PATH).lower()
+    return "onedrive" in target
+
+
+def compute_asset_version() -> str:
+    hasher = hashlib.sha256()
+    for rel in ("app.css", "app.js", "vendor/fonts.css"):
+        fpath = STATIC_DIR / rel
+        if fpath.exists():
+            hasher.update(fpath.read_bytes())
+    return hasher.hexdigest()[:10]
+
+
+ASSET_VERSION: str = compute_asset_version()
+
+DEFAULT_INCOME_CATEGORIES = [
+    "Salário",
+    "Freelance",
+    "Benefício",
+    "Investimentos",
+    "Extra",
+]
+
+DEFAULT_EXPENSE_CATEGORIES = [
+    "Moradia",
+    "Mercado",
+    "Contas fixas",
+    "Transporte",
+    "Lazer e encontros",
+    "Saúde",
+    "Assinaturas",
+    "Outros",
+]
+
+MONTH_NAMES = [
+    "",
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro",
+]
+
+MONTH_NAMES_SHORT = [
+    "",
+    "Jan",
+    "Fev",
+    "Mar",
+    "Abr",
+    "Mai",
+    "Jun",
+    "Jul",
+    "Ago",
+    "Set",
+    "Out",
+    "Nov",
+    "Dez",
+]
+
+WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+
+WEEKDAYS_FULL = [
+    "Segunda",
+    "Terça",
+    "Quarta",
+    "Quinta",
+    "Sexta",
+    "Sábado",
+    "Domingo",
+]
+
+LATEST_SCHEMA_VERSION = 2
+BACKUP_KEEP_COUNT = 5

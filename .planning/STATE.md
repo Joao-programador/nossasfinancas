@@ -3,33 +3,23 @@
 > Fonte única de verdade do fluxo GSD (`/gsd-python-workflow`) para o projeto **Nossas Finanças**.
 
 ## Status Atual
-- **Fase GSD atual:** Phase 4 concluída (Verify / Hand-off) -> pronto para **Phase 1 (Discuss)** do próximo milestone.
-- **Milestone concluído:** `M5: Adequação ao GSD e documentação ampla`
-- **Servidor local:** ativo em [http://127.0.0.1:8000](http://127.0.0.1:8000) (`uvicorn app:app --host 127.0.0.1 --port 8000`)
-- **Repositório GitHub:** `https://github.com/Joao-programador/nossasfinancas` (branch `main`)
-- **Último commit de código:** `a1ea1fd` (`feat: secao de categorias e macrocategorias com metas %`)
-- **Banco local (`financas.db`, ignorado pelo Git):** saudável e íntegro (última contagem verificada: `15` lançamentos, `3` objetivos, `9` categorias gerenciáveis em "Sem macrocategoria", `0` macrocategorias, `0` notas).
+- **Fase GSD atual:** Phase 4 concluída (Verify / Hand-off) após conclusão de **M6 + M7** (`AVALIACAO.md` 100% atendido).
+- **Milestones concluídos:** `M1` a `M7`.
+- **Servidor local:** ativo em [http://127.0.0.1:8000](http://127.0.0.1:8000) (`python -m uvicorn app:app --host 127.0.0.1 --port 8000`).
+- **Repositório GitHub:** `https://github.com/Joao-programador/nossasfinancas` (branch `main`).
+- **Banco local (`financas.db`, ignorado pelo Git):** migrado com segurança para `PRAGMA user_version = 2` (`integrity_check: ok`, `foreign_key_check: []`), com backup automático pré-migração em `backups/`. Suporta `FINANCAS_DB_PATH` para mover fora do OneDrive.
 
-## Stack Travada (Zero Node.js)
-- **Backend:** Python 3.14 + FastAPI + Jinja2 + `python-multipart` + Uvicorn
-- **Persistência:** SQLite local (`financas.db`) com migrações idempotentes em `db.init_db()`
-- **Reatividade:** HTMX `2.0.4` (CDN) + Alpine.js `3.14.8` (CDN, apenas estado local de modais e formulários)
-- **Animação:** GSAP `3.12.7` + ScrollTrigger (CDN, respeitando `prefers-reduced-motion: reduce`)
-- **Estilização:** CSS puro otimizado em `static/app.css` (`~57 KB` bruto, `~8 KB` gzip)
-  - *Nota técnica GSD:* O Tailwind Play CDN (`cdn.tailwindcss.com`) foi removido deliberadamente no `M2` por causar travamentos de `MutationObserver` a cada troca HTMX (nenhuma classe utilitária Tailwind estava em uso). Caso utilitários Tailwind sejam desejados no futuro, usar **Tailwind Standalone CLI** (compilado para `static/`, sem Node.js/NPM).
+## Stack Travada (100% Python, 100% Offline)
+- **Backend:** Python 3.14 + FastAPI `0.141.1` + Uvicorn `0.52.3` + Jinja2 `3.1.6` + `python-multipart` `0.0.32`
+- **Persistência:** SQLite local (`PRAGMA user_version = 2`), `WAL` automático fora do OneDrive e `DELETE` dentro do OneDrive
+- **Frontend local (`static/vendor/`):** HTMX `2.0.4`, Alpine.js `3.14.8`, GSAP `3.12.7`, ScrollTrigger `3.12.7`, fontes `DM Sans` e `Kalam` (`.woff2` locais) + `manifest.webmanifest`
+- **Estilização:** CSS puro em `static/app.css` com cache-busting SHA-256 (`?v=`)
 
-## Histórico de Commits Relevantes
-- `b9d0b82` (`M1 + M2`): Canvas single-page, Objetivos com snapshot mensal, Calendário mensal, tema Caderninho de Cerejas, fonte `Kalam` + `DM Sans`, GSAP e otimizações de performance.
-- `b7f81d1` (`M3`): Metas de `%` por categoria e para Objetivos, cartões passo a passo "Quanto sobra no bolso de cada um?" e Caderno livre de cortes e ideias.
-- `a1ea1fd` (`M4`): Seção `#categorias` com macrocategorias (começando zeradas), metas `%` de macro, renomeio propagado para lançamentos e exclusão segura com destino.
+## Verificações Executadas (29/12/2026)
+- `python -m unittest discover -s tests -v`: **12/12 OK** (inclui zero travessões em todo o repositório).
+- Teste de migração em cópia real pré-refatoração: contagens preservadas 100%, `user_version=2`, `integrity_check=ok`, `fk_errors=[]`, 15 rotas de leitura/modal/export em `200 OK`.
+- Auditoria visual multi-viewport (`browser` subagent em `http://127.0.0.1:8000`): zero erros de console, zero requisições CDN externas, zero overflow em `1440px`, `1024px`, `820px`, `390px` e `320px`; polimento aplicado para topbar 1 linha desktop, quebra limpa em `320px`, alvos `>= 44px` em `.couple-trigger`/`.check-btn` e rota `/favicon.ico` (`204`).
 
-## Verificações Conhecidas & Pendências Honestas
-- **Suíte automatizada (`verify_app.py` via `TestClient`):** passando (`EM_DASH: CLEAN`, `ALL_NEW_TESTS_PASSED`), cobrindo `422` inline, cálculos proporcionais/50-50/manual, clamp de meses curtos, snapshot de objetivos, metas `%`, conta exata por bolso, caderno livre e ciclo de vida de macrocategorias/categorias.
-- **Pendência visual (R-35):** o navegador embutido e o `chrome-devtools-mcp` sofreram timeout nesta sessão, então a auditoria visual por screenshot em `1440px`, `820px`, `390px` e `320px` ainda deve ser feita manualmente ou em um próximo ciclo com navegador responsivo.
-- **Nenhuma dívida crítica de backend:** todas as 34 rotas respondem conforme esperado; `financas.db` permanece local e protegido pelo `.gitignore`.
-
-## Próximo Passo Sugerido
-Quando o usuário perguntar **"O que vem agora?"** ou pedir uma nova feature:
-1. Ler `.planning/STATE.md` e `.planning/ROADMAP.md`.
-2. Iniciar **Phase 1 (Discuss)** do próximo milestone desejado (ex.: `M6: Auditoria visual e responsivo`, `M7: Backup JSON / Relatório comparativo mensal` ou uma demanda nova do usuário).
-3. Não alterar código antes de concluir `Discuss -> Plan` e receber aprovação explícita.
+## Notas Técnicas
+- Em `320px`, o calendário de 7 colunas resulta geometricamente em `~40px` de largura por célula (`54px` de altura), mantendo zero overflow horizontal.
+- Para tirar o banco de pasta sincronizada pelo OneDrive, basta definir `FINANCAS_DB_PATH` apontando para uma pasta local.
