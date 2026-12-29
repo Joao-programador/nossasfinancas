@@ -20,6 +20,11 @@ from repositories.entries import (
 from repositories.settings import get_settings
 from routers.web import parse_history_months, templates
 from services.finance import build_workspace_context
+from services.undo import (
+    make_toast_header,
+    record_entry_delete_undo,
+    record_entry_toggle_undo,
+)
 from services.formatting import (
     MONTH_RE,
     amount_to_input,
@@ -162,6 +167,8 @@ def modal_new_entry(
     status: str = Query(default="all"),
     q: str = Query(default=""),
     h: str = Query(default="6"),
+    from_shopping_id: str = Query(default=""),
+    from_repair_id: str = Query(default=""),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     if kind not in ("income", "expense"):
@@ -183,6 +190,8 @@ def modal_new_entry(
         "search_q": q,
         "history_months": parse_history_months(h),
         "selected_day": day or today.day,
+        "from_shopping_id": from_shopping_id,
+        "from_repair_id": from_repair_id,
         "settings": settings,
         "income_categories": income_cats,
         "expense_categories": expense_cats,
@@ -221,6 +230,8 @@ def modal_edit_entry(
     status: str = Query(default="all"),
     q: str = Query(default=""),
     h: str = Query(default="6"),
+    from_shopping_id: str = Query(default=""),
+    from_repair_id: str = Query(default=""),
 ) -> HTMLResponse:
     target_month = valid_month(month)
     with db_session() as conn:
@@ -261,6 +272,8 @@ def modal_edit_entry(
             "card_name": entry["card_name"],
             "installment_total": str(entry["installment_total"]) if entry.get("installment_total") else "",
             "default_paid_by": entry.get("default_paid_by") or "",
+            "split_override_p1_pct": "" if entry.get("split_override_p1_pct") is None else str(entry["split_override_p1_pct"]).replace(".", ","),
+            "purchase_date": entry.get("purchase_date") or "",
             "month_actual_amount": amount_to_input(entry.get("month_actual_amount")),
             "month_paid_by": entry.get("month_paid_by") or "",
         },
@@ -286,6 +299,11 @@ def create_entry_route(
     card_name: str = Form(""),
     installment_total: str = Form(""),
     default_paid_by: str = Form(""),
+    purchase_date: str = Form(""),
+    split_override_p1_pct: str = Form(""),
+    mark_done: str | None = Form(None),
+    from_shopping_id: str = Form(""),
+    from_repair_id: str = Form(""),
     view_month: str = Form(""),
     filter_mode: str = Form("all"),
     selected_day: int | None = Form(None),
@@ -301,6 +319,17 @@ def create_entry_route(
     recurring_flag = is_recurring in ("1", "true", "on", "yes")
     target_month = valid_month(view_month or cleaned["start_month"])
     hist_months = parse_history_months(h)
+
+    split_ov: float | None = None
+    if split_override_p1_pct.strip() and cleaned["kind"] == "expense" and cleaned["owner"] == "couple":
+        try:
+            v = float(split_override_p1_pct.strip().replace(",", "."))
+            if 0.0 <= v <= 100.0:
+                split_ov = round(v, 1)
+            else:
+                errors["split_override_p1_pct"] = "Use um percentual entre 0 e 100."
+        except ValueError:
+            errors["split_override_p1_pct"] = "Percentual de divisão inválido."
 
     if errors:
         settings, income_cats, expense_cats, card_names = _load_modal_lookups()
@@ -335,7 +364,7 @@ def create_entry_route(
         resp.headers["HX-Reswap"] = "innerHTML"
         return resp
 
-    create_entry(
+    new_entry_id = create_entry(
         kind=cleaned["kind"],
         title=cleaned["title"],
         category=cleaned["category"],
@@ -350,7 +379,35 @@ def create_entry_route(
         card_name=cleaned["card_name"],
         installment_total=cleaned["installment_total"],
         default_paid_by=cleaned["default_paid_by"] or None,
+        split_override_p1_pct=split_ov,
+        purchase_date=purchase_date.strip() or None,
+        mark_done=mark_done in ("1", "true", "on", "yes"),
     )
+
+    if from_shopping_id.strip().isdigit():
+        try:
+            with db_session() as conn:
+                conn.execute(
+                    "UPDATE shopping_items SET status = 'bought', linked_entry_id = ?, bought_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (new_entry_id, int(from_shopping_id)),
+                )
+        except Exception:
+            pass
+    if from_repair_id.strip().isdigit():
+        try:
+            with db_session() as conn:
+                conn.execute(
+                    "UPDATE house_repairs SET status = 'done', linked_entry_id = ?, actual_cost = COALESCE(actual_cost, ?), resolved_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (new_entry_id, cleaned["amount"], int(from_repair_id)),
+                )
+                row = conn.execute("SELECT provider_id FROM house_repairs WHERE id = ?", (int(from_repair_id),)).fetchone()
+                if row and row["provider_id"]:
+                    conn.execute(
+                        "UPDATE service_providers SET last_price = ? WHERE id = ?",
+                        (cleaned["amount"], int(row["provider_id"])),
+                    )
+        except Exception:
+            pass
 
     ctx = build_workspace_context(
         target_month,
@@ -362,7 +419,7 @@ def create_entry_route(
         history_months=hist_months,
     )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
-    response.headers["HX-Trigger"] = "closeModal"
+    response.headers["HX-Trigger"] = make_toast_header("Lançamento salvo.", close_modal=True)
     return response
 
 
@@ -384,6 +441,8 @@ def update_entry_route(
     card_name: str = Form(""),
     installment_total: str = Form(""),
     default_paid_by: str = Form(""),
+    purchase_date: str = Form(""),
+    split_override_p1_pct: str = Form(""),
     month_actual_amount: str = Form(""),
     month_paid_by: str = Form(""),
     view_month: str = Form(""),
@@ -403,6 +462,17 @@ def update_entry_route(
     target_month = valid_month(view_month or cleaned["start_month"])
     hist_months = parse_history_months(h)
     clean_month_paid_by = month_paid_by.strip() if month_paid_by.strip() in ("p1", "p2", "couple") else ""
+
+    split_ov: float | None = None
+    if split_override_p1_pct.strip() and cleaned["kind"] == "expense" and cleaned["owner"] == "couple":
+        try:
+            v = float(split_override_p1_pct.strip().replace(",", "."))
+            if 0.0 <= v <= 100.0:
+                split_ov = round(v, 1)
+            else:
+                errors["split_override_p1_pct"] = "Use um percentual entre 0 e 100."
+        except ValueError:
+            errors["split_override_p1_pct"] = "Percentual de divisão inválido."
 
     if errors:
         settings, income_cats, expense_cats, card_names = _load_modal_lookups()
@@ -455,6 +525,8 @@ def update_entry_route(
         card_name=cleaned["card_name"],
         installment_total=cleaned["installment_total"],
         default_paid_by=cleaned["default_paid_by"] or None,
+        split_override_p1_pct=split_ov,
+        purchase_date=purchase_date.strip() or None,
         update_month_fields=True,
         month_context=target_month,
         month_actual_amount=cleaned["month_actual_amount"] if month_actual_amount.strip() else None,
@@ -492,9 +564,17 @@ def toggle_done_route(
 ) -> HTMLResponse:
     target_month = valid_month(month)
     clean_paid_by = paid_by if paid_by in ("p1", "p2", "couple") else None
+    with db_session() as conn:
+        prev_em = conn.execute(
+            "SELECT is_done, paid_by FROM entry_months WHERE entry_id = ? AND month = ?",
+            (entry_id, target_month),
+        ).fetchone()
+    prev_done = int(prev_em["is_done"]) if prev_em else 0
+    prev_pb = prev_em["paid_by"] if prev_em else None
     res = toggle_entry_done(entry_id, target_month, paid_by=clean_paid_by)
     if res is None:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
+    undo_id = record_entry_toggle_undo(entry_id, target_month, prev_done, prev_pb)
     ctx = build_workspace_context(
         target_month,
         filter_mode,
@@ -504,7 +584,9 @@ def toggle_done_route(
         search_q=q,
         history_months=parse_history_months(h),
     )
-    return templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    resp = templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    resp.headers["HX-Trigger"] = make_toast_header("Status atualizado.", undo_id=undo_id)
+    return resp
 
 
 @router.post("/entries/{entry_id}/paid-by", response_class=HTMLResponse)
@@ -554,6 +636,17 @@ def delete_entry_route(
     if scope not in ("all", "this_month", "from_month"):
         scope = "all"
     target_month = valid_month(month)
+    undo_id: int | None = None
+    with db_session() as conn:
+        entry_row = conn.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        if not entry_row:
+            raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
+        em_rows = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM entry_months WHERE entry_id = ?", (entry_id,)).fetchall()
+        ]
+    if scope == "all" or not entry_row["is_recurring"]:
+        undo_id = record_entry_delete_undo(dict(entry_row), em_rows)
     ok = delete_entry(entry_id, target_month, scope=scope)
     if not ok:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado.")
@@ -567,5 +660,5 @@ def delete_entry_route(
         history_months=parse_history_months(h),
     )
     response = templates.TemplateResponse(request, "partials/workspace.html", ctx)
-    response.headers["HX-Trigger"] = "closeModal"
+    response.headers["HX-Trigger"] = make_toast_header("Lançamento excluído.", undo_id=undo_id, close_modal=True)
     return response

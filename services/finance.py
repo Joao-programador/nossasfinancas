@@ -28,13 +28,17 @@ from repositories.goals import (
     fetch_goal_months_in_range,
     fetch_goals_for_month,
 )
+from repositories.closures import fetch_closure
 from repositories.notes import fetch_notes
-from repositories.settings import get_effective_split, get_settings
+from repositories.settings import get_effective_split, get_settings, parse_enabled_modules
+from repositories.settlements import fetch_settlements_before_month, fetch_settlements_for_month
+from services.alerts import count_active_alerts
 from services.formatting import (
     amount_to_input,
     current_month_str,
     fmt_pct_input,
     format_brl,
+    format_hours_of_life,
     format_pct,
     money_decimal,
     month_diff,
@@ -156,9 +160,39 @@ def build_notes_context(
             settings = settings or get_settings(conn)
             raw_notes = raw_notes if raw_notes is not None else fetch_notes(conn)
 
-    notes_items = [{**n, "owner_label": owner_label(n["owner"], settings)} for n in raw_notes]
+    today_obj = date.today()
+    notes_items: list[dict[str, Any]] = []
+    for n in raw_notes:
+        item = {**n, "owner_label": owner_label(n["owner"], settings)}
+        est = n.get("estimated_saving")
+        item["hours_of_life"] = format_hours_of_life(est, settings) if est else ""
+        if n.get("kind") == "wish" and n.get("wait_until_date"):
+            try:
+                wait_d = date.fromisoformat(str(n["wait_until_date"])[:10])
+                days_left = (wait_d - today_obj).days
+            except ValueError:
+                days_left = 0
+            item["days_left"] = max(0, days_left)
+            if item.get("wish_status") == "cooling" and days_left <= 0:
+                item["wish_status"] = "ready"
+        else:
+            item["days_left"] = 0
+        notes_items.append(item)
+
     potential = sum(
-        (money_decimal(n["estimated_saving"]) for n in notes_items if not n["is_done"] and n["estimated_saving"]),
+        (
+            money_decimal(n["estimated_saving"])
+            for n in notes_items
+            if not n["is_done"] and n["kind"] != "wish" and n["estimated_saving"]
+        ),
+        Decimal("0.00"),
+    )
+    avoided_wish = sum(
+        (
+            money_decimal(n["estimated_saving"])
+            for n in notes_items
+            if n["kind"] == "wish" and n.get("wish_status") == "abandoned" and n["estimated_saving"]
+        ),
         Decimal("0.00"),
     )
     return {
@@ -166,7 +200,8 @@ def build_notes_context(
         "settings": settings,
         "notes_items": notes_items,
         "notes_potential_saving": float(potential),
-        "notes_done_count": sum(1 for n in notes_items if n["is_done"]),
+        "notes_avoided_saving": float(avoided_wish),
+        "notes_done_count": sum(1 for n in notes_items if n["is_done"] and n["kind"] != "wish"),
         "notes_saved_msg": saved_msg,
         "notes_error": error,
         "notes_form": form or {"text": "", "kind": "cut", "estimated_saving": "", "owner": "couple"},
@@ -705,37 +740,110 @@ def build_workspace_context(
 
     split_mode = effective_split["split_mode"]
     split_is_month_override = bool(effective_split["is_month_override"])
+    couple_income_policy = settings.get("couple_income_policy") or "separate"
+    eff_p1_inc_d = p1_inc_d
+    eff_p2_inc_d = p2_inc_d
+    if couple_income_policy == "split_pockets" and couple_inc_d > Decimal("0.00"):
+        c_p1_pct, _ = _compute_split_percentages(
+            split_mode, effective_split["custom_p1_pct"], p1_inc_d, p2_inc_d
+        )
+        c_p1_add, c_p2_add = _split_amount_decimal(couple_inc_d, c_p1_pct)
+        eff_p1_inc_d += c_p1_add
+        eff_p2_inc_d += c_p2_add
+
     split_p1_pct, split_p2_pct = _compute_split_percentages(
-        split_mode, effective_split["custom_p1_pct"], p1_inc_d, p2_inc_d
+        split_mode, effective_split["custom_p1_pct"], eff_p1_inc_d, eff_p2_inc_d
     )
 
-    p1_shared_exp_d, p2_shared_exp_d = _split_amount_decimal(shared_exp_d, split_p1_pct)
+    # Divisao considerando split_override_p1_pct por lancamento compartilhado e politica offset_shared
+    p1_shared_exp_d = Decimal("0.00")
+    p2_shared_exp_d = Decimal("0.00")
+    for e in expenses:
+        if e["owner"] != "couple":
+            continue
+        amt_d = money_decimal(e["amount"])
+        ov = e.get("split_override_p1_pct")
+        item_pct = float(ov) if ov is not None else split_p1_pct
+        s1, s2 = _split_amount_decimal(amt_d, item_pct)
+        p1_shared_exp_d += s1
+        p2_shared_exp_d += s2
+
+    if couple_income_policy == "offset_shared" and couple_inc_d > Decimal("0.00"):
+        net_shared_d = max(Decimal("0.00"), shared_exp_d - couple_inc_d)
+        if shared_exp_d > Decimal("0.00"):
+            ratio = net_shared_d / shared_exp_d
+            p1_shared_exp_d = (p1_shared_exp_d * ratio).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            p2_shared_exp_d = (net_shared_d - p1_shared_exp_d).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
     p1_total_out_d = p1_shared_exp_d + p1_pers_exp_d
     p2_total_out_d = p2_shared_exp_d + p2_pers_exp_d
 
-    # Acerto rapido do mes: baseado nas despesas compartilhadas efetivamente pagas por p1 ou p2
-    shared_paid_by_p1_d = sum(
-        (money_decimal(e["amount"]) for e in expenses if e["owner"] == "couple" and e["is_done"] and e["effective_paid_by"] == "p1"),
-        Decimal("0.00"),
-    )
-    shared_paid_by_p2_d = sum(
-        (money_decimal(e["amount"]) for e in expenses if e["owner"] == "couple" and e["is_done"] and e["effective_paid_by"] == "p2"),
-        Decimal("0.00"),
-    )
+    # Acerto do mes: compartilhadas (respeitando split_override_p1_pct) + individuais pagas pelo outro
+    with db_session() as s_conn:
+        month_settlements = fetch_settlements_for_month(s_conn, month)
+        prev_settlements = fetch_settlements_before_month(s_conn, month)
+        month_closure = fetch_closure(s_conn, month)
+
+    shared_paid_by_p1_d = Decimal("0.00")
+    shared_paid_by_p2_d = Decimal("0.00")
+    net_p1_d = Decimal("0.00")
+    for e in expenses:
+        if not e["is_done"]:
+            continue
+        payer = e.get("effective_paid_by")
+        if payer not in ("p1", "p2"):
+            continue
+        amt_d = money_decimal(e["amount"])
+        if e["owner"] == "couple":
+            ov = e.get("split_override_p1_pct")
+            item_pct = float(ov) if ov is not None else split_p1_pct
+            fair_p1, fair_p2 = _split_amount_decimal(amt_d, item_pct)
+            if payer == "p1":
+                shared_paid_by_p1_d += amt_d
+                net_p1_d += fair_p2
+            else:
+                shared_paid_by_p2_d += amt_d
+                net_p1_d -= fair_p1
+        elif e["owner"] == "p2" and payer == "p1":
+            net_p1_d += amt_d
+        elif e["owner"] == "p1" and payer == "p2":
+            net_p1_d -= amt_d
+
     shared_paid_partners_d = shared_paid_by_p1_d + shared_paid_by_p2_d
-    fair_p1_of_paid_d, fair_p2_of_paid_d = _split_amount_decimal(shared_paid_partners_d, split_p1_pct)
-    net_p1_d = (shared_paid_by_p1_d - fair_p1_of_paid_d).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    if net_p1_d > Decimal("0.00"):
+    settled_this_month_net_p1_d = Decimal("0.00")
+    for st in month_settlements:
+        s_amt = money_decimal(st["amount"])
+        if st["from_partner"] == "p2" and st["to_partner"] == "p1":
+            settled_this_month_net_p1_d -= s_amt
+        elif st["from_partner"] == "p1" and st["to_partner"] == "p2":
+            settled_this_month_net_p1_d += s_amt
+
+    settled_prev_net_p1_d = Decimal("0.00")
+    for st in prev_settlements:
+        s_amt = money_decimal(st["amount"])
+        if st["from_partner"] == "p2" and st["to_partner"] == "p1":
+            settled_prev_net_p1_d -= s_amt
+        elif st["from_partner"] == "p1" and st["to_partner"] == "p2":
+            settled_prev_net_p1_d += s_amt
+
+    net_p1_after_pix_d = (net_p1_d + settled_this_month_net_p1_d).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if net_p1_after_pix_d > Decimal("0.00"):
         settlement_from = settings["partner2_name"]
         settlement_to = settings["partner1_name"]
-        settlement_amount = float(net_p1_d)
-    elif net_p1_d < Decimal("0.00"):
+        settlement_from_key = "p2"
+        settlement_to_key = "p1"
+        settlement_amount = float(net_p1_after_pix_d)
+    elif net_p1_after_pix_d < Decimal("0.00"):
         settlement_from = settings["partner1_name"]
         settlement_to = settings["partner2_name"]
-        settlement_amount = float(abs(net_p1_d))
+        settlement_from_key = "p1"
+        settlement_to_key = "p2"
+        settlement_amount = float(abs(net_p1_after_pix_d))
     else:
         settlement_from = ""
         settlement_to = ""
+        settlement_from_key = ""
+        settlement_to_key = ""
         settlement_amount = 0.0
 
     # Resumo de faturas de cartao no mes
@@ -956,10 +1064,18 @@ def build_workspace_context(
     p2_total_goals_d = p2_shared_goals_d + p2_pers_goals_d
     p1_commit_d = p1_total_out_d + p1_total_goals_d
     p2_commit_d = p2_total_out_d + p2_total_goals_d
-    p1_final_d = p1_inc_d - p1_commit_d
-    p2_final_d = p2_inc_d - p2_commit_d
-    p1_final_pct = float(p1_final_d / p1_inc_d * Decimal("100")) if p1_inc_d > 0 else 0.0
-    p2_final_pct = float(p2_final_d / p2_inc_d * Decimal("100")) if p2_inc_d > 0 else 0.0
+    p1_final_d = eff_p1_inc_d - p1_commit_d
+    p2_final_d = eff_p2_inc_d - p2_commit_d
+    p1_final_pct = float(p1_final_d / eff_p1_inc_d * Decimal("100")) if eff_p1_inc_d > 0 else 0.0
+    p2_final_pct = float(p2_final_d / eff_p2_inc_d * Decimal("100")) if eff_p2_inc_d > 0 else 0.0
+    fun_money_pct = float(settings.get("fun_money_pct") or 0.0)
+    fun_money_each_d = (
+        (max(Decimal("0.00"), free_after_goals_d) * Decimal(str(fun_money_pct)) / Decimal("200")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        if fun_money_pct > 0
+        else Decimal("0.00")
+    )
 
     if split_mode == "equal":
         split_rule_label = "Meio a meio (50% / 50%)"
@@ -1097,10 +1213,20 @@ def build_workspace_context(
         "search_q": search_q,
         "db_in_onedrive": config.is_onedrive_path(),
         "db_filename": config.DB_PATH.name,
+        "active_tab": "financas",
+        "show_month_nav": True,
+        "enabled_modules": parse_enabled_modules(settings.get("enabled_modules_json")),
+        "alerts_count": count_active_alerts(month),
         "history_months": history_months,
         "unassigned_paid_shared_count": unassigned_paid_shared_count,
         "global_notice": "",
         "settings": settings,
+        "month_closure": month_closure,
+        "month_settlements": month_settlements,
+        "settlement_from_key": settlement_from_key,
+        "settlement_to_key": settlement_to_key,
+        "settlement_prev_net_p1": float(settled_prev_net_p1_d),
+        "couple_income_policy": couple_income_policy,
         "split_is_month_override": split_is_month_override,
         "entries": entries,
         "has_any_entry": bool(entries),
@@ -1168,6 +1294,8 @@ def build_workspace_context(
         "p2_final_leftover": float(p2_final_d),
         "p1_final_pct": p1_final_pct,
         "p2_final_pct": p2_final_pct,
+        "fun_money_each": float(fun_money_each_d),
+        "fun_money_pct": fun_money_pct,
         "split_rule_label": split_rule_label,
         "category_budgets": category_budgets,
         "goals_target_pct": goals_target_pct,

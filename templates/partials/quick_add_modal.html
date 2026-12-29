@@ -1,0 +1,313 @@
+{% macro chip_classes(color) -%}
+  {%- if color == 'green' -%}qa-chip-green
+  {%- elif color == 'red' -%}qa-chip-red
+  {%- elif color == 'amber' -%}qa-chip-amber
+  {%- else -%}qa-chip-rose
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro preview_block(parsed, raw_text, error="") -%}
+<div id="quick-add-preview" class="qa-preview" aria-live="polite">
+  {% if error %}
+  <div class="qa-alert is-error" role="alert">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"></circle>
+      <line x1="12" y1="8" x2="12" y2="12"></line>
+      <line x1="12" y1="16" x2="12.01" y2="16"></line>
+    </svg>
+    <span>{{ error }}</span>
+  </div>
+  {% elif raw_text and parsed.error %}
+  <div class="qa-alert is-warn">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+      <line x1="12" y1="9" x2="12" y2="13"></line>
+      <line x1="12" y1="17" x2="12.01" y2="17"></line>
+    </svg>
+    <span>{{ parsed.error }}</span>
+  </div>
+  {% endif %}
+
+  {% if raw_text %}
+  <div class="qa-preview-head">
+    <span class="qa-preview-kicker">Entendido como</span>
+    {% if parsed.title %}
+    <strong class="qa-preview-title">{{ parsed.title }}</strong>
+    {% else %}
+    <span class="qa-preview-empty">Continue digitando...</span>
+    {% endif %}
+  </div>
+  <div class="qa-chip-row">
+    {% for chip in parsed.chips %}
+    <span class="qa-chip {{ chip_classes(chip.color) }} {% if 'R$' in chip.label %}money-mask tabular{% elif 'Dia ' in chip.label or chip.label.endswith('x') %}tabular{% endif %}">
+      {{ chip.label }}
+    </span>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="qa-preview-hint">
+    Digite em linguagem natural. Ex.: <strong>mercado 235,90 casal</strong>, <strong>+ 1200 freela p1</strong>, <strong>sofa 10x 320 dia 15</strong> ou <strong>comprar filtro de agua</strong>.
+  </p>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro full_form_button(parsed) -%}
+  {% if parsed.full_modal_url.startswith('/modal/') %}
+  <button
+    id="qa-full-form-btn"
+    type="button"
+    class="btn btn-outline btn-sm qa-action-btn"
+    hx-get="{{ parsed.full_modal_url }}"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML">
+    Abrir formulário completo
+  </button>
+  {% else %}
+  <a
+    id="qa-full-form-btn"
+    href="{{ parsed.full_modal_url }}"
+    class="btn btn-outline btn-sm qa-action-btn"
+    onclick="closeAppDialog()">
+    Abrir formulário completo
+  </a>
+  {% endif %}
+{%- endmacro %}
+
+{% if preview_only %}
+  {{ preview_block(parsed, raw_text, error) }}
+  <div id="qa-full-form-slot" hx-swap-oob="innerHTML">
+    {{ full_form_button(parsed) }}
+  </div>
+{% else %}
+<style>
+  .qa-type-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+  }
+  .qa-type-pill {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.35rem 0.68rem;
+    min-height: 36px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  .qa-type-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+  .qa-type-pill.is-active {
+    background: var(--rose-tint);
+    border-color: var(--rose);
+    color: var(--rose-dark);
+  }
+  .qa-input {
+    font-size: 1rem;
+    min-height: 48px;
+    padding: 0.68rem 0.85rem;
+  }
+  .qa-preview {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    border-radius: var(--radius-sm);
+    padding: 0.78rem 0.88rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .qa-preview-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .qa-preview-kicker {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+  .qa-preview-title {
+    font-size: 0.96rem;
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .qa-preview-empty,
+  .qa-preview-hint {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+  .qa-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.36rem;
+  }
+  .qa-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.58rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+  }
+  .qa-chip-green {
+    background: var(--green-tint);
+    border-color: var(--green-border);
+    color: var(--green-dark);
+  }
+  .qa-chip-red {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+    color: var(--red-dark);
+  }
+  .qa-chip-rose {
+    background: var(--rose-tint);
+    border-color: var(--rose-border);
+    color: var(--rose-dark);
+  }
+  .qa-chip-amber {
+    background: #fef6e6;
+    border-color: #ecd099;
+    color: #7c4d0f;
+  }
+  .qa-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    font-size: 0.81rem;
+    font-weight: 600;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+  }
+  .qa-alert.is-error {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+    color: var(--red-dark);
+  }
+  .qa-alert.is-warn {
+    background: #fef6e6;
+    border-color: #ecd099;
+    color: #7c4d0f;
+  }
+  .qa-actions {
+    justify-content: space-between;
+  }
+  .qa-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 639px) {
+    .qa-type-pill,
+    .qa-action-btn,
+    .qa-submit-btn {
+      min-height: 44px;
+    }
+    .qa-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .qa-actions-right {
+      width: 100%;
+    }
+    .qa-actions-right > *,
+    #qa-full-form-slot > * {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+</style>
+
+<div class="dialog-head">
+  <h2 id="dialog-title" class="dialog-title">Captura rápida</h2>
+  <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  </button>
+</div>
+
+<form
+  class="dialog-body"
+  hx-post="/quick-add/commit"
+  hx-target="#workspace"
+  hx-swap="innerHTML"
+  x-data="{ target: '{{ force_target }}' }">
+  <input type="hidden" name="month" value="{{ month }}">
+  <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+  <input type="hidden" name="selected_day" value="{{ selected_day }}">
+  <input type="hidden" name="macro" value="{{ macro_filter }}">
+  <input type="hidden" name="status" value="{{ status_filter }}">
+  <input type="hidden" name="q" value="{{ search_q }}">
+  <input type="hidden" name="h" value="{{ history_months }}">
+  <input type="hidden" name="force_target" :value="target">
+
+  <div class="qa-type-bar" role="group" aria-label="Tipo de captura">
+    {% for value, label in type_chips %}
+    <button
+      type="button"
+      class="qa-type-pill {% if force_target == value %}is-active{% endif %}"
+      :class="{ 'is-active': target === '{{ value }}' }"
+      @click="target = '{{ value }}'; $nextTick(() => { if (window.htmx && $refs.qaInput) { window.htmx.trigger($refs.qaInput, 'change'); } })"
+      :aria-pressed="target === '{{ value }}' ? 'true' : 'false'">
+      {{ label }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <div class="field">
+    <label class="field-label" for="quick-add-input">O que você quer anotar agora?</label>
+    <input
+      id="quick-add-input"
+      x-ref="qaInput"
+      type="text"
+      name="raw_text"
+      value="{{ raw_text }}"
+      placeholder="Ex: mercado 235,90 casal ou + 1200 freela dia 10"
+      class="field-input qa-input"
+      autofocus
+      autocomplete="off"
+      maxlength="200"
+      hx-post="/quick-add/preview"
+      hx-trigger="input changed delay:160ms, change"
+      hx-include="closest form"
+      hx-target="#quick-add-preview"
+      hx-swap="outerHTML">
+    <p class="field-hint">
+      Dica: comece com <strong>+</strong> para receita, ou use <strong>comprar</strong>, <strong>mercado</strong>, <strong>consertar</strong>, <strong>tarefa</strong>, <strong>passeio</strong>, <strong>lembrar</strong> ou <strong>nota</strong>.
+    </p>
+  </div>
+
+  {{ preview_block(parsed, raw_text, error) }}
+
+  <div class="dialog-actions qa-actions">
+    <div id="qa-full-form-slot">
+      {{ full_form_button(parsed) }}
+    </div>
+    <div class="qa-actions-right">
+      <button type="button" class="btn btn-ghost btn-sm qa-action-btn" onclick="closeAppDialog()">Cancelar</button>
+      <button type="submit" class="btn btn-rose qa-submit-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        Salvar (Enter)
+      </button>
+    </div>
+  </div>
+</form>
+{% endif %}

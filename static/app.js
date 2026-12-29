@@ -10,6 +10,9 @@
   var savedFreeNotes = null;
   var SVG_NS = "http://www.w3.org/2000/svg";
   var PRIVACY_KEY = "nossas_financas_privacy";
+  var THEME_KEY = "nossas_financas_theme";
+  var DENSITY_KEY = "nossas_financas_density";
+  var SHEET_ROUTES = ["/hoje", "/financas", "/compras", "/casa", "/planos", "/agenda"];
 
   function prefersReduced() {
     return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -97,6 +100,194 @@
   }
 
   window.togglePrivacyMode = togglePrivacyMode;
+
+  function applyThemeState(mode) {
+    var root = document.documentElement;
+    if (mode === "lamp") {
+      root.setAttribute("data-theme", "lamp");
+    } else {
+      root.removeAttribute("data-theme");
+    }
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", mode === "lamp" ? "true" : "false");
+    });
+  }
+
+  function toggleThemeMode() {
+    var isLamp = document.documentElement.getAttribute("data-theme") === "lamp";
+    var next = isLamp ? "light" : "lamp";
+    applyThemeState(next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch (e) {}
+  }
+
+  window.toggleThemeMode = toggleThemeMode;
+
+  function applyDensityState(compact) {
+    document.body.classList.toggle("density-compact", !!compact);
+    document.querySelectorAll("[data-density-toggle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", compact ? "true" : "false");
+    });
+  }
+
+  function toggleDensityMode() {
+    var next = !document.body.classList.contains("density-compact");
+    applyDensityState(next);
+    try {
+      window.localStorage.setItem(DENSITY_KEY, next ? "1" : "0");
+    } catch (e) {}
+  }
+
+  window.toggleDensityMode = toggleDensityMode;
+
+  function getActiveFilterValues() {
+    var values = {};
+    var names = ["month", "view_month", "filter_mode", "filter", "selected_day", "day", "macro", "status", "q", "h"];
+    var keepNodes = document.querySelectorAll("[data-state-keep]");
+    keepNodes.forEach(function (node) {
+      if (node.name && node.value !== undefined && node.value !== "") {
+        values[node.name] = node.value;
+      }
+      if (node.dataset) {
+        Object.keys(node.dataset).forEach(function (k) {
+          if (k === "stateKeep") return;
+          if (node.dataset[k] !== "") {
+            values[k] = node.dataset[k];
+          }
+        });
+      }
+    });
+    var monthInput = document.querySelector("input[name='month'], input[name='view_month']");
+    if (monthInput && monthInput.value) {
+      values.month = monthInput.value;
+    }
+    names.forEach(function (n) {
+      if (values[n] !== undefined) return;
+      var el = document.querySelector("[data-state-keep] input[name='" + n + "'], [data-state-keep] select[name='" + n + "']");
+      if (el && el.value !== "") values[n] = el.value;
+    });
+    return values;
+  }
+
+  function showToast(detail) {
+    var stack = document.getElementById("toast-stack");
+    if (!stack || !detail) return;
+    var message = typeof detail === "string" ? detail : (detail.message || "Ação concluída");
+    var undoId = detail && detail.undo_id ? String(detail.undo_id) : "";
+    var level = detail && detail.level ? String(detail.level) : "info";
+
+    var card = document.createElement("div");
+    card.className = "toast-card is-" + level;
+    card.setAttribute("role", "status");
+    card.setAttribute("aria-live", "polite");
+
+    var textSpan = document.createElement("span");
+    textSpan.className = "toast-message";
+    textSpan.textContent = message;
+    card.appendChild(textSpan);
+
+    var actions = document.createElement("div");
+    actions.className = "toast-actions";
+
+    if (undoId && window.htmx) {
+      var undoBtn = document.createElement("button");
+      undoBtn.type = "button";
+      undoBtn.className = "btn btn-sm btn-outline toast-undo-btn";
+      undoBtn.textContent = "Desfazer";
+      undoBtn.addEventListener("click", function () {
+        if (card.parentNode) card.parentNode.removeChild(card);
+        window.htmx.ajax("POST", "/undo/" + encodeURIComponent(undoId), {
+          target: "#workspace",
+          swap: "innerHTML",
+          values: getActiveFilterValues()
+        });
+      });
+      actions.appendChild(undoBtn);
+    }
+
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-icon toast-close-btn";
+    closeBtn.setAttribute("aria-label", "Fechar aviso");
+    closeBtn.textContent = "x";
+    closeBtn.addEventListener("click", function () {
+      if (card.parentNode) card.parentNode.removeChild(card);
+    });
+    actions.appendChild(closeBtn);
+
+    card.appendChild(actions);
+    stack.appendChild(card);
+
+    window.setTimeout(function () {
+      if (card.parentNode) card.parentNode.removeChild(card);
+    }, 8000);
+  }
+
+  function updateAlertsBadge(count) {
+    var n = parseInt(count, 10);
+    if (!isFinite(n) || n < 0) n = 0;
+    document.querySelectorAll("[data-alerts-badge]").forEach(function (el) {
+      el.textContent = n > 0 ? String(n) : "";
+      el.hidden = n <= 0;
+      el.setAttribute("aria-hidden", n <= 0 ? "true" : "false");
+    });
+  }
+
+  function setDrawerOpen(drawerId, backdropId, open) {
+    var drawer = document.getElementById(drawerId);
+    if (!drawer) return;
+    drawer.classList.toggle("is-open", !!open);
+    drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    if (open) {
+      drawer.removeAttribute("hidden");
+    } else {
+      drawer.setAttribute("hidden", "");
+    }
+    var backdrop = backdropId ? document.getElementById(backdropId) : null;
+    if (backdrop) {
+      backdrop.classList.toggle("is-open", !!open);
+      if (open) {
+        backdrop.removeAttribute("hidden");
+      } else {
+        backdrop.setAttribute("hidden", "");
+      }
+    }
+    if (open) {
+      var first = drawer.querySelector("button, [href], input:not([type='hidden']), select, textarea");
+      if (first) {
+        window.requestAnimationFrame(function () {
+          try { first.focus({ preventScroll: true }); } catch (e) {}
+        });
+      }
+    }
+  }
+
+  function openSideDrawer() {
+    setDrawerOpen("side-drawer", "side-drawer-backdrop", true);
+  }
+
+  function closeSideDrawer() {
+    setDrawerOpen("side-drawer", "side-drawer-backdrop", false);
+  }
+
+  function openMoreSheetsDrawer() {
+    setDrawerOpen("more-sheets-drawer", "more-sheets-backdrop", true);
+  }
+
+  function closeMoreSheetsDrawer() {
+    setDrawerOpen("more-sheets-drawer", "more-sheets-backdrop", false);
+  }
+
+  function isDrawerOpen(drawerId) {
+    var el = document.getElementById(drawerId);
+    return !!(el && (el.classList.contains("is-open") || (!el.hidden && el.getAttribute("aria-hidden") === "false")));
+  }
+
+  window.openSideDrawer = openSideDrawer;
+  window.closeSideDrawer = closeSideDrawer;
+  window.openMoreSheetsDrawer = openMoreSheetsDrawer;
+  window.closeMoreSheetsDrawer = closeMoreSheetsDrawer;
 
   function selectCalendarCell(btn) {
     document.querySelectorAll("[data-cal-day]").forEach(function (b) {
@@ -405,6 +596,12 @@
     try {
       applyPrivacyState(window.localStorage.getItem(PRIVACY_KEY) === "1");
     } catch (e) {}
+    try {
+      applyThemeState(window.localStorage.getItem(THEME_KEY) || "light");
+    } catch (e) {}
+    try {
+      applyDensityState(window.localStorage.getItem(DENSITY_KEY) === "1");
+    } catch (e) {}
 
     bindCherrySway();
     drawCanvasFlows(true);
@@ -485,15 +682,49 @@
   }, true);
 
   document.addEventListener("keydown", function (ev) {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var key = ev.key;
+    if (key === "Escape") {
+      if (isDrawerOpen("side-drawer")) {
+        ev.preventDefault();
+        closeSideDrawer();
+        return;
+      }
+      if (isDrawerOpen("more-sheets-drawer")) {
+        ev.preventDefault();
+        closeMoreSheetsDrawer();
+        return;
+      }
+      return;
+    }
+
     var dlg = document.getElementById("app-dialog");
     if (dlg && dlg.open) return;
     var tag = (ev.target && ev.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || (ev.target && ev.target.isContentEditable)) {
       return;
     }
-    var key = ev.key;
-    if (key === "n" || key === "N") {
+
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (key === "z" || key === "Z")) {
+      if (window.htmx) {
+        ev.preventDefault();
+        window.htmx.ajax("POST", "/undo/latest", {
+          target: "#workspace",
+          swap: "innerHTML",
+          values: getActiveFilterValues()
+        });
+      }
+      return;
+    }
+
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (isDrawerOpen("side-drawer") || isDrawerOpen("more-sheets-drawer")) return;
+
+    if (key === "q" || key === "Q") {
+      if (window.htmx) {
+        ev.preventDefault();
+        window.htmx.ajax("GET", "/modal/quick-add", { target: "#dialog-content", swap: "innerHTML" });
+      }
+    } else if (key === "n" || key === "N") {
       var btn = document.querySelector("[data-new-entry-trigger]");
       if (btn) { ev.preventDefault(); btn.click(); }
     } else if (key === "/") {
@@ -508,6 +739,30 @@
     } else if (key === "]") {
       var nextBtn = document.querySelector("[data-nav-next-month]");
       if (nextBtn) { ev.preventDefault(); nextBtn.click(); }
+    } else if (key === "t" || key === "T") {
+      var todayBtn = document.querySelector("[data-nav-today], [data-nav-current-month]");
+      if (todayBtn) {
+        ev.preventDefault();
+        todayBtn.click();
+      } else {
+        var now = new Date();
+        var curMonth = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+        ev.preventDefault();
+        if (window.htmx && document.getElementById("workspace")) {
+          window.htmx.ajax("GET", "/workspace?month=" + curMonth, { target: "#workspace", swap: "innerHTML" });
+        } else {
+          window.location.href = "/workspace?month=" + curMonth;
+        }
+      }
+    } else if (key >= "1" && key <= "6") {
+      var route = SHEET_ROUTES[parseInt(key, 10) - 1];
+      if (route) {
+        var navLink = document.querySelector('a[href="' + route + '"], a[href^="' + route + '?"]');
+        if (navLink) {
+          ev.preventDefault();
+          navLink.click();
+        }
+      }
     } else if (key === "?") {
       if (window.htmx) {
         ev.preventDefault();
@@ -541,6 +796,10 @@
       openDialog();
       return;
     }
+    if (target.id === "side-drawer-content") {
+      openSideDrawer();
+      return;
+    }
     if (target.id === "day-panel") {
       if (hasGsap()) {
         window.gsap.fromTo(
@@ -565,6 +824,22 @@
 
   document.body.addEventListener("closeModal", function () {
     closeDialog();
+  });
+
+  document.body.addEventListener("showToast", function (evt) {
+    showToast(evt.detail);
+  });
+
+  document.body.addEventListener("alertsUpdated", function (evt) {
+    var detail = evt.detail;
+    var count = (detail && typeof detail === "object") ? detail.count : detail;
+    updateAlertsBadge(count);
+  });
+
+  document.body.addEventListener("htmx:oobAfterSwap", function () {
+    if (document.querySelector("[data-flow-hub]")) {
+      drawCanvasFlows(false);
+    }
   });
 
   document.body.addEventListener("htmx:responseError", function (evt) {

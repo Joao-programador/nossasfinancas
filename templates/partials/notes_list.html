@@ -1,4 +1,35 @@
-<div id="notes-list-card" class="notes-sheet">
+{% set regular_notes = (notes_items|default([]))|rejectattr('kind', 'equalto', 'wish')|list %}
+{% set wish_notes = (notes_items|default([]))|selectattr('kind', 'equalto', 'wish')|list %}
+<div
+  id="notes-list-card"
+  class="notes-sheet"
+  data-initial-note-tab="{{ 'wish' if (notes_form and notes_form.kind == 'wish') else 'notes' }}"
+  x-data="{ activeNoteTab: 'notes' }"
+  x-init="activeNoteTab = $el.dataset.initialNoteTab || 'notes'">
+  <div role="tablist" aria-label="Tipo de anotação" style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.65rem;">
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeNoteTab === 'notes' ? 'true' : 'false'"
+      class="btn btn-sm"
+      :class="activeNoteTab === 'notes' ? 'btn-rose' : 'btn-outline'"
+      @click="activeNoteTab = 'notes'"
+      style="min-height:40px;">
+      Cortes &amp; Ideias{% if regular_notes %} <span class="tabular" style="opacity:0.85;">({{ regular_notes|length }})</span>{% endif %}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeNoteTab === 'wish' ? 'true' : 'false'"
+      class="btn btn-sm"
+      :class="activeNoteTab === 'wish' ? 'btn-rose' : 'btn-outline'"
+      @click="activeNoteTab = 'wish'"
+      style="min-height:40px;">
+      Geladeira (30 dias){% if wish_notes %} <span class="tabular" style="opacity:0.85;">({{ wish_notes|length }})</span>{% endif %}
+    </button>
+  </div>
+
+  <div x-show="activeNoteTab === 'notes'" role="tabpanel">
   <form
     class="notes-add-form"
     hx-post="/notes"
@@ -12,7 +43,7 @@
         name="text"
         type="text"
         maxlength="140"
-        value="{{ notes_form.text if notes_form else '' }}"
+        value="{{ notes_form.text if (notes_form and notes_form.kind != 'wish') else '' }}"
         placeholder="Ex: Cortar delivery na semana, renegociar internet, cancelar app parado..."
         class="field-input"
         autocomplete="off">
@@ -27,7 +58,7 @@
         name="estimated_saving"
         type="text"
         inputmode="decimal"
-        value="{{ notes_form.estimated_saving if notes_form else '' }}"
+        value="{{ notes_form.estimated_saving if (notes_form and notes_form.kind != 'wish') else '' }}"
         placeholder="R$/mês (opc.)"
         aria-label="Economia estimada por mês em reais (opcional)"
         class="field-input tabular notes-est-input">
@@ -38,7 +69,7 @@
       </select>
       <button type="submit" class="btn btn-rose">Anotar</button>
     </div>
-    {% if notes_error %}
+    {% if notes_error and (not notes_form or notes_form.kind != 'wish') %}
     <p class="field-error" role="alert" style="margin-top:0.2rem;">{{ notes_error }}</p>
     {% endif %}
   </form>
@@ -50,9 +81,9 @@
   </div>
   {% endif %}
 
-  {% if notes_items %}
+  {% if regular_notes %}
   <ul class="notes-list">
-    {% for n in notes_items %}
+    {% for n in regular_notes %}
     <li class="notes-row {% if n.is_done %}is-done{% endif %}" x-data="{ editNote: false, confirmDelNote: false }">
       <div class="notes-row-main-line">
         <button
@@ -192,4 +223,163 @@
     <span>Anotem gastos que vocês querem cortar, assinaturas para cancelar ou ideias para o próximo mês, mesmo que ainda não tenham sido lançados no Canvas.</span>
   </div>
   {% endif %}
+  </div>
+
+  <div x-show="activeNoteTab === 'wish'" x-cloak role="tabpanel">
+    <form
+      class="notes-add-form"
+      hx-post="/notes"
+      hx-target="#notes-list-card"
+      hx-swap="outerHTML">
+      <input type="hidden" name="month" value="{{ month|default('') }}">
+      <input type="hidden" name="kind" value="wish">
+      <div class="notes-input-main">
+        <label class="sr-only" for="wish-text">Desejo de compra para esperar</label>
+        <input
+          id="wish-text"
+          name="text"
+          type="text"
+          maxlength="140"
+          value="{{ notes_form.text if (notes_form and notes_form.kind == 'wish') else '' }}"
+          placeholder="Ex: Cafeteira nova, troca de celular, viagem de fim de semana..."
+          class="field-input"
+          autocomplete="off">
+      </div>
+      <div class="notes-controls-row">
+        <select name="wait_days" class="field-input notes-select" aria-label="Prazo de espera">
+          {% set chosen_wait = (notes_form.wait_days|int) if (notes_form and notes_form.wait_days is defined and notes_form.wait_days) else 30 %}
+          <option value="7" {% if chosen_wait == 7 %}selected{% endif %}>Esperar 7 dias</option>
+          <option value="15" {% if chosen_wait == 15 %}selected{% endif %}>Esperar 15 dias</option>
+          <option value="30" {% if chosen_wait == 30 %}selected{% endif %}>Esperar 30 dias</option>
+        </select>
+        <input
+          name="estimated_saving"
+          type="text"
+          inputmode="decimal"
+          value="{{ notes_form.estimated_saving if (notes_form and notes_form.kind == 'wish') else '' }}"
+          placeholder="Valor R$ (opc.)"
+          aria-label="Valor estimado do desejo em reais (opcional)"
+          class="field-input tabular notes-est-input">
+        <select name="owner" class="field-input notes-select" aria-label="De quem é">
+          <option value="couple" {% if (notes_form.owner if (notes_form and notes_form.kind == 'wish') else 'couple') == 'couple' %}selected{% endif %}>Casal</option>
+          <option value="p1" {% if (notes_form.owner if (notes_form and notes_form.kind == 'wish') else '') == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if (notes_form.owner if (notes_form and notes_form.kind == 'wish') else '') == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+        </select>
+        <button type="submit" class="btn btn-rose">Por na geladeira</button>
+      </div>
+      {% if notes_error and notes_form and notes_form.kind == 'wish' %}
+      <p class="field-error" role="alert" style="margin-top:0.2rem;">{{ notes_error }}</p>
+      {% endif %}
+    </form>
+
+    {% if wish_notes %}
+    <ul class="notes-list">
+      {% for n in wish_notes %}
+      {% set decision = n.wish_decision|default('') %}
+      <li class="notes-row {% if decision == 'abandoned' or n.is_done %}is-done{% endif %}" x-data="{ confirmDelWish: false }">
+        <div class="notes-row-main-line">
+          <div class="notes-row-content" style="flex:1 1 auto;">
+            <span class="notes-row-text">{{ n.text }}</span>
+            <div class="notes-row-meta">
+              {% if decision == 'abandoned' %}
+              <span class="notes-tag">Desistimos</span>
+              {% elif decision == 'bought' %}
+              <span class="notes-tag is-idea">Comprado</span>
+              {% elif n.days_remaining is defined and n.days_remaining is not none and n.days_remaining > 0 %}
+              <span class="notes-tag is-adjust tabular">Faltam {{ n.days_remaining }} {{ 'dia' if n.days_remaining == 1 else 'dias' }}</span>
+              {% else %}
+              <span class="notes-tag is-idea">Liberado para decidir!</span>
+              {% endif %}
+              <span class="owner-chip {% if n.owner == 'couple' %}is-couple{% elif n.owner == 'p1' %}is-p1{% endif %}">{{ n.owner_label }}</span>
+              {% if n.estimated_saving %}
+              <span class="tabular text-rose money-mask" style="font-size:0.78rem;font-weight:700;">{{ n.estimated_saving|brl }}</span>
+              {% endif %}
+              {% if n.hours_of_life %}
+              <span class="tabular text-muted" style="font-size:0.75rem;font-weight:600;">~{{ n.hours_of_life }} h de vida</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="notes-row-actions">
+            <button
+              type="button"
+              class="btn-icon danger"
+              @click="confirmDelWish = !confirmDelWish"
+              aria-label="Excluir desejo {{ n.text }}"
+              title="Excluir">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6"></path>
+                <path d="M14 11v6"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {% if decision != 'abandoned' and decision != 'bought' %}
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.5rem;">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            hx-get="/modal/entry/new?kind=expense&owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&amount={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}&month={{ month|default('') }}"
+            hx-target="#dialog-content"
+            hx-swap="innerHTML">
+            Ainda queremos (virar gasto)
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            hx-get="/modal/goal/new?owner={{ n.owner }}&title={{ n.text[:60]|urlencode }}{% if n.estimated_saving %}&target={{ ('%.2f'|format(n.estimated_saving)).replace('.', ',')|urlencode }}{% endif %}&month={{ month|default('') }}"
+            hx-target="#dialog-content"
+            hx-swap="innerHTML">
+            Juntar antes (virar objetivo)
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            hx-post="/notes/{{ n.id }}/wish-decision"
+            hx-vals='{"decision": "bought"}'
+            hx-target="#notes-list-card"
+            hx-swap="outerHTML">
+            Já compramos
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-red-soft"
+            hx-post="/notes/{{ n.id }}/wish-decision"
+            hx-vals='{"decision": "abandoned"}'
+            hx-target="#notes-list-card"
+            hx-swap="outerHTML">
+            Desistimos
+          </button>
+        </div>
+        {% endif %}
+
+        <div x-show="confirmDelWish" x-cloak class="delete-box" style="margin-top:0.45rem;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <span style="font-size:0.8rem;color:var(--red-dark);font-weight:600;">Excluir "{{ n.text }}"?</span>
+            <div style="display:flex;gap:0.4rem;">
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="background:var(--red);color:#fff;"
+                hx-delete="/notes/{{ n.id }}"
+                hx-params="none"
+                hx-target="#notes-list-card"
+                hx-swap="outerHTML">Confirmar</button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="confirmDelWish = false">Cancelar</button>
+            </div>
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-zone" style="padding:1rem 1.05rem;">
+      <strong>Geladeira vazia por aqui</strong>
+      <span>Antes de comprar algo por impulso, deixem descansando aqui por 7, 15 ou 30 dias para decidir com calma.</span>
+    </div>
+    {% endif %}
+  </div>
 </div>

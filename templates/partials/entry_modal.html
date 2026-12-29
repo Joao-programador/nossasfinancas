@@ -5,6 +5,7 @@
   data-payment="{{ form.payment_method }}"
   data-start-month="{{ form.start_month }}"
   data-installment-total="{{ form.installment_total }}"
+  data-split-override="{{ form.split_override_p1_pct|default('') }}"
   x-data="{
     kind: 'expense',
     owner: 'couple',
@@ -12,6 +13,7 @@
     paymentMethod: 'normal',
     startMonth: '',
     installmentTotal: '',
+    showSplitOverride: false,
     confirmDelete: false,
     incomeCats: [],
     expenseCats: [],
@@ -44,6 +46,7 @@
     paymentMethod = $el.dataset.payment || 'normal';
     startMonth = $el.dataset.startMonth || '';
     installmentTotal = $el.dataset.installmentTotal || '';
+    showSplitOverride = !!($el.dataset.splitOverride || '');
     incomeCats = JSON.parse($refs.incomeCatsJson.textContent);
     expenseCats = JSON.parse($refs.expenseCatsJson.textContent);
     cardNames = JSON.parse($refs.cardNamesJson.textContent);
@@ -76,6 +79,8 @@
     <input type="hidden" name="status" value="{{ status_filter|default('all') }}">
     <input type="hidden" name="q" value="{{ search_q|default('') }}">
     <input type="hidden" name="h" value="{{ history_months|default(6) }}">
+    <input type="hidden" name="from_shopping_id" value="{{ form.from_shopping_id|default('') }}">
+    <input type="hidden" name="from_repair_id" value="{{ form.from_repair_id|default('') }}">
 
     <div class="kind-switch" role="radiogroup" aria-label="Tipo de lançamento">
       <label class="kind-option" :class="kind === 'income' ? 'is-income-active' : ''">
@@ -212,6 +217,13 @@
       </label>
     </div>
 
+    {% if mode == 'create' %}
+    <label class="checkbox-row">
+      <input type="checkbox" name="mark_done" value="1" {% if form.mark_done %}checked{% endif %}>
+      <span>Já está pago/recebido</span>
+    </label>
+    {% endif %}
+
     <div class="field" x-show="isRecurring" x-cloak>
       <label class="field-label" for="entry-end-month">Termina em (opcional)</label>
       <input
@@ -282,6 +294,46 @@
           <p class="field-hint text-rose" x-show="estimatedEndMonth()" x-cloak>
             Última parcela estimada: <strong class="tabular" x-text="estimatedEndMonth()"></strong>
           </p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="entry-purchase-date">Data da compra (opc.)</label>
+        <input
+          id="entry-purchase-date"
+          name="purchase_date"
+          type="date"
+          value="{{ form.purchase_date|default('') }}"
+          class="field-input tabular {% if errors.purchase_date %}has-error{% endif %}">
+        {% if errors.purchase_date %}<p class="field-error">{{ errors.purchase_date }}</p>{% endif %}
+      </div>
+
+      <div class="field" style="padding:0.55rem 0.7rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          style="justify-content:flex-start;padding:0;min-height:32px;font-weight:600;"
+          @click="showSplitOverride = !showSplitOverride"
+          :aria-expanded="showSplitOverride ? 'true' : 'false'">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :style="showSplitOverride ? 'transform:rotate(90deg)' : ''">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+          <span>Divisão diferente só neste gasto</span>
+        </button>
+        <div x-show="showSplitOverride" x-cloak class="field" style="margin-top:0.5rem;">
+          <label class="field-label" for="entry-split-override">Percentual de {{ settings.partner1_name }} (%)</label>
+          <input
+            id="entry-split-override"
+            name="split_override_p1_pct"
+            type="number"
+            min="0"
+            max="100"
+            step="0.1"
+            value="{{ form.split_override_p1_pct|default('') }}"
+            placeholder="Padrão do mês"
+            class="field-input tabular {% if errors.split_override_p1_pct %}has-error{% endif %}">
+          {% if errors.split_override_p1_pct %}<p class="field-error">{{ errors.split_override_p1_pct }}</p>{% endif %}
+          <p class="field-hint">Deixe vazio para usar a regra de divisão do mês (0 a 100).</p>
         </div>
       </div>
     </div>

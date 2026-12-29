@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
+from repositories.connection import db_session
 from repositories.notes import (
     create_note,
     delete_note,
+    fetch_note,
     save_free_notes,
     toggle_note_done,
     update_note,
@@ -13,6 +17,7 @@ from repositories.notes import (
 from routers.web import templates
 from services.finance import build_notes_context
 from services.formatting import parse_amount_allow_zero
+from services.undo import make_toast_header, record_note_delete_undo
 
 router = APIRouter()
 
@@ -24,10 +29,11 @@ def create_note_route(
     kind: str = Form("cut"),
     estimated_saving: str = Form(""),
     owner: str = Form("couple"),
+    wait_days: str = Form("30"),
     month: str = Form(""),
 ) -> HTMLResponse:
     clean_text = text.strip()
-    clean_kind = kind if kind in ("cut", "adjust", "idea") else "cut"
+    clean_kind = kind if kind in ("cut", "adjust", "idea", "wish") else "cut"
     clean_owner = owner if owner in ("p1", "p2", "couple") else "couple"
     echo_form = {
         "text": text,
@@ -63,7 +69,24 @@ def create_note_route(
             )
         est_val = parsed if parsed > 0 else None
 
-    create_note(clean_text, clean_kind, est_val, clean_owner)
+    wait_until: str | None = None
+    wish_status: str | None = None
+    if clean_kind == "wish":
+        try:
+            days_int = max(1, min(365, int(wait_days)))
+        except ValueError:
+            days_int = 30
+        wait_until = (date.today() + timedelta(days=days_int)).isoformat()
+        wish_status = "cooling"
+
+    create_note(
+        clean_text,
+        clean_kind,
+        est_val,
+        clean_owner,
+        wait_until_date=wait_until,
+        wish_status=wish_status,
+    )
     return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
 
 
@@ -81,6 +104,37 @@ def save_free_notes_route(
     )
 
 
+@router.post("/notes/{note_id}/wish-decision", response_class=HTMLResponse)
+def wish_decision_route(
+    request: Request,
+    note_id: int,
+    decision: str = Form("abandoned"),
+    month: str = Form(""),
+) -> HTMLResponse:
+    target_status = decision if decision in ("bought", "abandoned", "ready", "cooling") else "abandoned"
+    with db_session() as conn:
+        note = fetch_note(conn, note_id)
+    if not note:
+        raise HTTPException(status_code=404, detail="Nota não encontrada.")
+    today_iso = date.today().isoformat()
+    update_note(
+        note_id,
+        text=note["text"],
+        kind=note["kind"],
+        estimated_saving=note["estimated_saving"],
+        owner=note["owner"],
+        wait_until_date=note.get("wait_until_date"),
+        wish_status=target_status,
+        decided_at=today_iso if target_status in ("bought", "abandoned") else None,
+    )
+    if target_status in ("bought", "abandoned") and not note["is_done"]:
+        toggle_note_done(note_id)
+    resp = templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
+    label = "Desistência celebrada como economia evitada." if target_status == "abandoned" else "Decisão registrada."
+    resp.headers["HX-Trigger"] = make_toast_header(label, level="ok")
+    return resp
+
+
 @router.post("/notes/{note_id}", response_class=HTMLResponse)
 def update_note_route(
     request: Request,
@@ -92,7 +146,7 @@ def update_note_route(
     month: str = Form(""),
 ) -> HTMLResponse:
     clean_text = text.strip()[:140]
-    clean_kind = kind if kind in ("cut", "adjust", "idea") else "cut"
+    clean_kind = kind if kind in ("cut", "adjust", "idea", "wish") else "cut"
     clean_owner = owner if owner in ("p1", "p2", "couple") else "couple"
     if not clean_text:
         return templates.TemplateResponse(
@@ -112,12 +166,19 @@ def update_note_route(
                 status_code=422,
             )
         est_val = parsed if parsed > 0 else None
+    with db_session() as conn:
+        existing = fetch_note(conn, note_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Nota não encontrada.")
     ok = update_note(
         note_id,
         text=clean_text,
         kind=clean_kind,
         estimated_saving=est_val,
         owner=clean_owner,
+        wait_until_date=existing.get("wait_until_date"),
+        wish_status=existing.get("wish_status"),
+        decided_at=existing.get("decided_at"),
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Nota não encontrada.")
@@ -142,8 +203,13 @@ def delete_note_route(
     note_id: int,
     month: str = Query(""),
 ) -> HTMLResponse:
-    ok = delete_note(note_id)
-    if not ok:
+    with db_session() as conn:
+        note_row = fetch_note(conn, note_id)
+    if not note_row:
         raise HTTPException(status_code=404, detail="Nota não encontrada.")
-    return templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
+    undo_id = record_note_delete_undo(note_row)
+    delete_note(note_id)
+    resp = templates.TemplateResponse(request, "partials/notes_list.html", build_notes_context(month=month))
+    resp.headers["HX-Trigger"] = make_toast_header("Anotação excluída.", undo_id=undo_id)
+    return resp
 

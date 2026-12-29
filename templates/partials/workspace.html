@@ -1,163 +1,5 @@
 {% from "macros/ui.html" import cherry_icon, entry_row, pocket_card %}
-{# Topbar #}
-<header class="topbar">
-  <div class="page-shell topbar-inner">
-    <div class="brand-group">
-      {{ cherry_icon(34, "brand-mark", sway=true) }}
-      <div style="min-width:0;">
-        <h1 class="brand-title">Nossas Finanças</h1>
-      </div>
-      <button
-        type="button"
-        class="couple-trigger"
-        hx-get="/modal/settings?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
-        hx-target="#dialog-content"
-        hx-swap="innerHTML"
-        aria-label="Editar nomes do casal e regra de divisão">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;">{{ settings.partner1_name }} e {{ settings.partner2_name }}</span>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 20h9"></path>
-          <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
-        </svg>
-      </button>
-      <div class="mobile-topbar-tools">
-        <button
-          type="button"
-          class="btn-icon"
-          data-search-trigger
-          hx-get="/modal/search?month={{ month }}"
-          hx-target="#dialog-content"
-          hx-swap="innerHTML"
-          aria-label="Buscar lançamentos"
-          title="Buscar lançamentos (/)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="btn-icon"
-          data-privacy-toggle
-          onclick="togglePrivacyMode()"
-          aria-label="Alternar modo privacidade"
-          aria-pressed="false"
-          title="Esconder ou mostrar valores (p)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-            <circle cx="12" cy="12" r="3"></circle>
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="month-nav" role="group" aria-label="Navegar entre meses">
-      <button
-        type="button"
-        class="btn-icon"
-        data-nav-prev-month
-        hx-get="/workspace?month={{ prev_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
-        hx-target="#workspace"
-        hx-swap="innerHTML"
-        aria-label="Mês anterior">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-      </button>
-      <label class="month-picker-wrap" title="Escolher mês e ano">
-        <span class="month-label" aria-live="polite">{{ month_label }}</span>
-        <input
-          type="month"
-          class="month-picker-native"
-          value="{{ month }}"
-          aria-label="Selecionar mês e ano diretamente"
-          hx-get="/workspace"
-          hx-target="#workspace"
-          hx-swap="innerHTML"
-          hx-trigger="change"
-          name="month"
-          hx-include="[data-state-keep]">
-      </label>
-      <input type="hidden" name="filter" value="{{ filter_mode }}" data-state-keep>
-      <input type="hidden" name="macro" value="{{ macro_filter }}" data-state-keep>
-      <input type="hidden" name="status" value="{{ status_filter }}" data-state-keep>
-      <input type="hidden" name="q" value="{{ search_q }}" data-state-keep>
-      <input type="hidden" name="h" value="{{ history_months|default(6) }}" data-state-keep>
-      <button
-        type="button"
-        class="btn-icon"
-        data-nav-next-month
-        hx-get="/workspace?month={{ next_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
-        hx-target="#workspace"
-        hx-swap="innerHTML"
-        aria-label="Próximo mês">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="9 18 15 12 9 6"></polyline>
-        </svg>
-      </button>
-      {% if not is_current_month %}
-      <button
-        type="button"
-        class="btn btn-sm btn-ghost"
-        style="color:var(--rose-dark);"
-        hx-get="/workspace?month={{ current_month }}&filter={{ filter_mode }}&macro={{ macro_filter }}&status={{ status_filter }}&q={{ search_q|urlencode }}&h={{ history_months|default(6) }}"
-        hx-target="#workspace"
-        hx-swap="innerHTML">
-        Hoje
-      </button>
-      {% endif %}
-    </div>
-
-    <nav class="topbar-actions" aria-label="Seções e ferramentas">
-      <a href="#canvas" class="nav-jump">Canvas</a>
-      <a href="#categorias" class="nav-jump">Categorias</a>
-      <a href="#objetivos" class="nav-jump">Objetivos</a>
-      <a href="#notas" class="nav-jump">Caderno</a>
-      <a href="#historico" class="nav-jump">Histórico</a>
-      <a href="#calendario" class="nav-jump">Calendário</a>
-      <button
-        type="button"
-        class="btn-icon"
-        data-search-trigger
-        hx-get="/modal/search?month={{ month }}"
-        hx-target="#dialog-content"
-        hx-swap="innerHTML"
-        aria-label="Buscar lançamentos"
-        title="Buscar lançamentos (/)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="btn-icon"
-        data-privacy-toggle
-        onclick="togglePrivacyMode()"
-        aria-label="Alternar modo privacidade"
-        aria-pressed="false"
-        title="Esconder ou mostrar valores (p)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-          <circle cx="12" cy="12" r="3"></circle>
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="btn btn-rose"
-        data-new-entry-trigger
-        hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
-        hx-target="#dialog-content"
-        hx-swap="innerHTML">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        <span>Lançar</span>
-      </button>
-    </nav>
-  </div>
-</header>
+{% include "partials/app_header.html" %}
 
 <main class="page-shell">
   {% if global_notice %}
@@ -166,6 +8,48 @@
     <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('.global-notice-banner').remove()">Fechar</button>
   </div>
   {% endif %}
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;padding-top:0.7rem;">
+    <nav class="subtabs-bar" aria-label="Sub-abas de Finanças">
+      <a href="/financas?month={{ month }}" class="subtab-link is-active">Mês</a>
+      <a href="/financas/fluxo?month={{ month }}" class="subtab-link">Cartões &amp; Fluxo</a>
+      {% if (enabled_modules or {}).get('patrimonio', True) %}
+      <a href="/financas/patrimonio?month={{ month }}" class="subtab-link">Patrimônio</a>
+      {% endif %}
+      <a href="/financas/analises?month={{ month }}" class="subtab-link">Análises &amp; Memórias</a>
+    </nav>
+    <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+      {% if month_closure and month_closure.is_locked %}
+      <span class="closure-seal" title="Mês selado em {{ month_closure.closed_at }}">
+        {{ cherry_icon(14) }}
+        <span>{{ month_label_short }} selado</span>
+      </span>
+      <form hx-post="/months/{{ month }}/reopen" hx-target="#workspace" hx-swap="innerHTML" style="display:contents;">
+        <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+        <input type="hidden" name="selected_day" value="{{ selected_day }}">
+        <button type="submit" class="btn btn-ghost btn-sm">Reabrir</button>
+      </form>
+      {% else %}
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        hx-get="/modal/close-month?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        Fechar {{ month_label_short }}
+      </button>
+      {% endif %}
+      <a href="/financas/encontro?month={{ month }}" class="btn btn-ghost btn-sm" style="color:var(--rose-dark);">Encontro do Café</a>
+      <button
+        type="button"
+        class="btn btn-rose btn-sm"
+        data-new-entry-trigger
+        hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        + Lançar
+      </button>
+    </div>
+  </div>
   {# ===================================================
      SECAO 1: CANVAS VISUAL DE FLUXO
      =================================================== #}
@@ -882,12 +766,42 @@
             {{ settings.partner2_name }} pagou <span class="money-mask">{{ shared_paid_by_p2|brl }}</span>
           </span>
         </div>
-        <div class="settlement-pill">
+        <div class="settlement-pill" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
           {% if settlement_amount > 0.004 %}
-            <strong>{{ settlement_from }}</strong> transfere <strong class="text-rose money-mask">{{ settlement_amount|brl }}</strong> para <strong>{{ settlement_to }}</strong>
+            <span><strong>{{ settlement_from }}</strong> transfere <strong class="text-rose money-mask">{{ settlement_amount|brl }}</strong> para <strong>{{ settlement_to }}</strong></span>
+            {% if settlement_from_key and settlement_to_key %}
+            <form hx-post="/settlements" hx-target="#workspace" hx-swap="innerHTML" style="display:inline;">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="from_partner" value="{{ settlement_from_key }}">
+              <input type="hidden" name="to_partner" value="{{ settlement_to_key }}">
+              <input type="hidden" name="amount" value="{{ '%.2f'|format(settlement_amount)|replace('.', ',') }}">
+              <input type="hidden" name="note" value="Acerto {{ month_label_short }}">
+              <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+              <input type="hidden" name="selected_day" value="{{ selected_day }}">
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:30px;padding:0.2rem 0.55rem;font-size:0.74rem;">Registrar Pix</button>
+            </form>
+            {% endif %}
           {% else %}
             <strong class="text-green">Tudo acertado entre os dois!</strong>
           {% endif %}
+        </div>
+        {% endif %}
+        {% if month_settlements %}
+        <div style="width:100%;display:flex;flex-wrap:wrap;gap:0.4rem;font-size:0.76rem;color:var(--ink-muted);">
+          <span>Pix registrados em {{ month_label_short }}:</span>
+          {% for st in month_settlements %}
+          <span class="status-pill is-green tabular">
+            <span class="money-mask">{{ st.amount|brl }}</span>
+            <button
+              type="button"
+              hx-delete="/settlements/{{ st.id }}?month={{ month }}&filter={{ filter_mode }}&day={{ selected_day }}"
+              hx-params="none"
+              hx-target="#workspace"
+              hx-swap="innerHTML"
+              aria-label="Desfazer Pix"
+              style="border:none;background:none;color:inherit;cursor:pointer;font-weight:700;padding:0 0 0 4px;">x</button>
+          </span>
+          {% endfor %}
         </div>
         {% endif %}
         {% if unassigned_paid_shared_count|default(0) > 0 %}
@@ -896,6 +810,12 @@
         </p>
         {% endif %}
       </div>
+      {% endif %}
+
+      {% if fun_money_each|default(0) > 0 %}
+      <p class="pocket-couple-note tabular">
+        <strong>Bolso livre sem explicação ({{ fun_money_pct|pct }}):</strong> reservando <strong class="money-mask">{{ fun_money_each|brl }}</strong> para cada um gastar sem culpa neste mês.
+      </p>
       {% endif %}
 
       {% if couple_income_total > 0 %}
@@ -1383,19 +1303,4 @@
   </div>
 </footer>
 
-<nav class="mobile-bar" aria-label="Atalhos rápidos">
-  <a href="#canvas" class="mobile-bar-link">Canvas</a>
-  <a href="#categorias" class="mobile-bar-link">Categ.</a>
-  <a href="#objetivos" class="mobile-bar-link">Metas</a>
-  <a href="#notas" class="mobile-bar-link">Notas</a>
-  <a href="#calendario" class="mobile-bar-link">Agenda</a>
-  <button
-    type="button"
-    class="btn btn-rose mobile-bar-add"
-    aria-label="Novo lançamento"
-    hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ selected_day }}&filter={{ filter_mode }}"
-    hx-target="#dialog-content"
-    hx-swap="innerHTML">
-    +
-  </button>
-</nav>
+{% include "partials/mobile_bar.html" %}

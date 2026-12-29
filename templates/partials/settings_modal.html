@@ -126,6 +126,110 @@
       {% endif %}
     </div>
 
+    <div class="field" style="display:flex;flex-direction:column;gap:0.7rem;padding:0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+      <span class="field-label" style="margin:0;">Preferências do casal e do caderno</span>
+
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="couple-income-policy">Política de renda do casal</label>
+          {% set income_policy = settings.couple_income_policy|default('separate') %}
+          <select id="couple-income-policy" name="couple_income_policy" class="field-input">
+            <option value="separate" {% if income_policy == 'separate' %}selected{% endif %}>Rendas separadas</option>
+            <option value="offset_shared" {% if income_policy == 'offset_shared' %}selected{% endif %}>Abater nos gastos da casa</option>
+            <option value="split_pockets" {% if income_policy == 'split_pockets' %}selected{% endif %}>Somar e dividir em bolsos</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="default-home-tab">Página inicial padrão</label>
+          {% set home_tab = settings.default_home_tab|default('today') %}
+          <select id="default-home-tab" name="default_home_tab" class="field-input">
+            <option value="today" {% if home_tab == 'today' %}selected{% endif %}>Hoje (painel do dia)</option>
+            <option value="financas" {% if home_tab == 'financas' %}selected{% endif %}>Finanças (canvas do mês)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="p1-weekly-hours">Horas/semana de <span x-text="p1 || 'Pessoa 1'"></span></label>
+          <input
+            id="p1-weekly-hours"
+            name="p1_weekly_hours"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            value="{{ settings.p1_weekly_hours|default(40) }}"
+            placeholder="40"
+            class="field-input tabular">
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="p2-weekly-hours">Horas/semana de <span x-text="p2 || 'Pessoa 2'"></span></label>
+          <input
+            id="p2-weekly-hours"
+            name="p2_weekly_hours"
+            type="number"
+            min="1"
+            max="100"
+            step="1"
+            value="{{ settings.p2_weekly_hours|default(40) }}"
+            placeholder="40"
+            class="field-input tabular">
+        </div>
+      </div>
+
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="emergency-target-months">Meta da reserva (meses)</label>
+          <input
+            id="emergency-target-months"
+            name="emergency_target_months"
+            type="number"
+            min="1"
+            max="36"
+            step="1"
+            value="{{ settings.emergency_target_months|default(6) }}"
+            class="field-input tabular">
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="fun-money-pct">Dinheiro livre (%)</label>
+          <input
+            id="fun-money-pct"
+            name="fun_money_pct"
+            type="number"
+            min="0"
+            max="50"
+            step="0.5"
+            value="{{ settings.fun_money_pct|default(0) }}"
+            class="field-input tabular">
+        </div>
+      </div>
+
+      {% set mods = enabled_modules|default({}) %}
+      <div class="field">
+        <span class="field-label">Folhas e módulos ativos</span>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0.35rem 0.65rem;">
+          {% for mod_key, mod_label, mod_default in [
+            ('mod_compras', 'Compras', true),
+            ('mod_casa', 'Casa', true),
+            ('mod_planos', 'Planos', true),
+            ('mod_agenda', 'Agenda', true),
+            ('mod_cozinha', 'Cozinha', false),
+            ('mod_pets', 'Pets', false),
+            ('mod_patrimonio', 'Patrimônio', false)
+          ] %}
+          <label class="checkbox-row" style="min-height:34px;">
+            <input type="checkbox" name="{{ mod_key }}" value="1" {% if mods.get(mod_key, mods.get(mod_key[4:], mod_default)) %}checked{% endif %}>
+            <span style="font-size:0.84rem;font-weight:600;">{{ mod_label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
     <div class="dialog-actions">
       <button type="button" class="btn btn-ghost" onclick="closeAppDialog()">Cancelar</button>
       <button type="submit" class="btn btn-rose">Salvar configuração</button>

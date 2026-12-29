@@ -1,0 +1,296 @@
+{% from "macros/ui.html" import cherry_icon %}
+
+{% macro alert_icon(group, color) -%}
+  {% if group == 'urgent' %}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
+    <line x1="12" y1="9" x2="12" y2="13"></line>
+    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+  </svg>
+  {% elif group == 'attention' %}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="10"></circle>
+    <line x1="12" y1="8" x2="12" y2="12"></line>
+    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+  </svg>
+  {% elif color == 'green' %}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+  </svg>
+  {% else %}
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+    <line x1="16" y1="2" x2="16" y2="6"></line>
+    <line x1="8" y1="2" x2="8" y2="6"></line>
+    <line x1="3" y1="10" x2="21" y2="10"></line>
+  </svg>
+  {% endif %}
+{%- endmacro %}
+
+{% macro alert_card(item, month) -%}
+<li class="ad-item is-{{ item.color }}">
+  <span class="ad-item-icon is-{{ item.color }}">
+    {{ alert_icon(item.group, item.color) }}
+  </span>
+  <div class="ad-item-body">
+    <p class="ad-item-title">{{ item.title }}</p>
+    <p class="ad-item-detail {% if 'R$' in item.detail %}money-mask {% endif %}tabular">{{ item.detail }}</p>
+    <div class="ad-item-actions">
+      {% if item.action_method == 'modal' %}
+      <button
+        type="button"
+        class="btn btn-outline btn-sm ad-btn"
+        hx-get="{{ item.action_url }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        {{ item.action_label }}
+      </button>
+      {% elif item.action_method == 'post' %}
+      <button
+        type="button"
+        class="btn btn-outline btn-sm ad-btn"
+        hx-post="{{ item.action_url }}"
+        hx-target="#alerts-drawer-root"
+        hx-swap="outerHTML">
+        {{ item.action_label }}
+      </button>
+      {% else %}
+      <a href="{{ item.action_url }}" class="btn btn-outline btn-sm ad-btn" onclick="closeAppDialog()">
+        {{ item.action_label }}
+      </a>
+      {% endif %}
+
+      {% if item.dismissible %}
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm ad-btn"
+        hx-post="/alerts/{{ item.key|urlencode }}/dismiss"
+        hx-vals='{"month": "{{ month }}"}'
+        hx-target="#alerts-drawer-root"
+        hx-swap="outerHTML"
+        aria-label="Silenciar alerta {{ item.title }}">
+        Silenciar
+      </button>
+      {% endif %}
+    </div>
+  </div>
+</li>
+{%- endmacro %}
+
+<div id="alerts-drawer-root" class="ad-root">
+  <style>
+    .ad-root {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .ad-head-left {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      min-width: 0;
+    }
+    .ad-count-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 0.48rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--rose-tint);
+      border: 1px solid var(--rose-border);
+      color: var(--rose-dark);
+    }
+    .ad-count-badge.is-empty {
+      background: var(--green-tint);
+      border-color: var(--green-border);
+      color: var(--green-dark);
+    }
+    .ad-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .ad-group-title {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .ad-group-title.is-urgent { color: var(--red-dark); }
+    .ad-group-title.is-attention { color: #7c4d0f; }
+    .ad-group-title.is-dates { color: var(--rose-dark); }
+    .ad-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .ad-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.72rem 0.78rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left-width: 3px;
+      min-width: 0;
+    }
+    .ad-item.is-red { border-left-color: var(--red); }
+    .ad-item.is-amber { border-left-color: #c68621; }
+    .ad-item.is-green { border-left-color: var(--green); }
+    .ad-item.is-rose { border-left-color: var(--rose); }
+    .ad-item-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .ad-item-icon.is-red { background: var(--red-tint); color: var(--red-dark); }
+    .ad-item-icon.is-amber { background: #fef6e6; color: #7c4d0f; }
+    .ad-item-icon.is-green { background: var(--green-tint); color: var(--green-dark); }
+    .ad-item-icon.is-rose { background: var(--rose-tint); color: var(--rose-dark); }
+    .ad-item-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .ad-item-title {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .ad-item-detail {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .ad-item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+    .ad-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 0.65rem;
+      padding: 2rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--green-border);
+      background: var(--green-tint);
+    }
+    .ad-empty-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.32rem;
+      color: var(--green-dark);
+    }
+    .ad-empty-text {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+      max-width: 30ch;
+      line-height: 1.45;
+    }
+    @media (max-width: 639px) {
+      .ad-btn {
+        min-height: 44px;
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+    }
+  </style>
+
+  <div class="dialog-head">
+    <div class="ad-head-left">
+      <h2 id="dialog-title" class="dialog-title">Central de alertas</h2>
+      <span class="ad-count-badge tabular {% if alerts.total_count == 0 %}is-empty{% endif %}">
+        {{ alerts.total_count }}
+      </span>
+    </div>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar central de alertas">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div class="dialog-body">
+    {% if alerts.total_count == 0 %}
+    <div class="ad-empty">
+      {{ cherry_icon(size=36, sway=true) }}
+      <p class="ad-empty-title">Tudo em paz por aqui</p>
+      <p class="ad-empty-text">
+        Nenhuma conta atrasada, meta apertada ou pendência urgente neste mês. Aproveite a calmaria.
+      </p>
+    </div>
+    {% else %}
+      {% if alerts.urgent %}
+      <section class="ad-group" aria-label="Alertas urgentes">
+        <h3 class="ad-group-title is-urgent">
+          <span>Urgentes</span>
+          <span class="tabular">{{ alerts.urgent|length }}</span>
+        </h3>
+        <ul class="ad-list">
+          {% for item in alerts.urgent %}
+            {{ alert_card(item, month) }}
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      {% if alerts.attention %}
+      <section class="ad-group" aria-label="Alertas de atenção">
+        <h3 class="ad-group-title is-attention">
+          <span>Atenção</span>
+          <span class="tabular">{{ alerts.attention|length }}</span>
+        </h3>
+        <ul class="ad-list">
+          {% for item in alerts.attention %}
+            {{ alert_card(item, month) }}
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      {% if alerts.dates %}
+      <section class="ad-group" aria-label="Datas e conquistas">
+        <h3 class="ad-group-title is-dates">
+          <span>Datas e conquistas</span>
+          <span class="tabular">{{ alerts.dates|length }}</span>
+        </h3>
+        <ul class="ad-list">
+          {% for item in alerts.dates %}
+            {{ alert_card(item, month) }}
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

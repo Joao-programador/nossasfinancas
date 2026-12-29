@@ -1,0 +1,540 @@
+{% from "macros/ui.html" import cherry_icon %}
+<div
+  data-mood-p1="{{ (closure.mood_p1 if closure and closure.mood_p1 else 'balanced') }}"
+  data-mood-p2="{{ (closure.mood_p2 if closure and closure.mood_p2 else 'balanced') }}"
+  data-focus="{{ closure.focus_next_month if closure else '' }}"
+  data-treat="{{ closure.approved_treat if closure else '' }}"
+  x-data="{
+    step: 1,
+    totalSteps: 5,
+    moodP1: 'balanced',
+    moodP2: 'balanced',
+    focusText: '',
+    treatText: '',
+    moodLabel(v) {
+      return { light: 'Leve', balanced: 'Equilibrado', tight: 'Apertado', stressed: 'Estressante' }[v] || 'Não informado';
+    }
+  }"
+  x-init="
+    moodP1 = $el.dataset.moodP1 || 'balanced';
+    moodP2 = $el.dataset.moodP2 || 'balanced';
+    focusText = $el.dataset.focus || '';
+    treatText = $el.dataset.treat || '';
+  "
+  style="max-width:100%;">
+  <style>
+    .cm-stepper {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.65rem 1.15rem 0;
+      flex-wrap: wrap;
+    }
+    .cm-step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-height: 36px;
+      padding: 0.25rem 0.65rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink-muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cm-step-pill.is-active {
+      background: var(--rose-tint);
+      border-color: var(--rose);
+      color: var(--rose-dark);
+    }
+    .cm-step-pill.is-done {
+      background: var(--green-tint);
+      border-color: var(--green-border);
+      color: var(--green-dark);
+    }
+    .cm-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .cm-lead {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .cm-section-heading {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .cm-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+    }
+    .cm-stat {
+      padding: 0.65rem 0.75rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+    .cm-stat-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .cm-stat-val {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .cm-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .cm-list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.5rem 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.85rem;
+    }
+    .cm-cut-card {
+      padding: 0.7rem 0.85rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--amber-border);
+      background: var(--amber-tint);
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .cm-mood-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.45rem;
+    }
+    .cm-mood-option {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 44px;
+      padding: 0.45rem 0.65rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cm-mood-option.is-selected {
+      border-color: var(--rose);
+      background: var(--rose-tint);
+      color: var(--rose-dark);
+    }
+    .cm-mood-option input[type="radio"] {
+      accent-color: var(--rose);
+      margin: 0;
+    }
+    .cm-seal-card {
+      padding: 0.9rem;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--rose-border);
+      background: linear-gradient(180deg, var(--surface) 0%, var(--rose-tint) 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .cm-progress-track {
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-tint);
+      overflow: hidden;
+    }
+    .cm-progress-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--green-flow);
+    }
+    .cm-nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 480px) {
+      .cm-summary-grid,
+      .cm-mood-grid {
+        grid-template-columns: 1fr;
+      }
+      .cm-step-pill,
+      .cm-nav-bar .btn {
+        min-height: 44px;
+      }
+      .cm-step-label {
+        display: none;
+      }
+    }
+  </style>
+
+  <div class="dialog-head">
+    <div style="display:flex;align-items:center;gap:0.5rem;min-width:0;">
+      {{ cherry_icon(24) }}
+      <div style="min-width:0;">
+        <h2 id="dialog-title" class="dialog-title">Fechar {{ month_label }}</h2>
+      </div>
+    </div>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar janela">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div class="cm-stepper" role="tablist" aria-label="Etapas do fechamento do mês">
+    <button type="button" role="tab" class="cm-step-pill" :class="{ 'is-active': step === 1, 'is-done': step > 1 }" @click="step = 1" :aria-selected="step === 1 ? 'true' : 'false'">
+      <span class="tabular">1</span><span class="cm-step-label">Pendências</span>
+    </button>
+    <button type="button" role="tab" class="cm-step-pill" :class="{ 'is-active': step === 2, 'is-done': step > 2 }" @click="step = 2" :aria-selected="step === 2 ? 'true' : 'false'">
+      <span class="tabular">2</span><span class="cm-step-label">Acerto</span>
+    </button>
+    <button type="button" role="tab" class="cm-step-pill" :class="{ 'is-active': step === 3, 'is-done': step > 3 }" @click="step = 3" :aria-selected="step === 3 ? 'true' : 'false'">
+      <span class="tabular">3</span><span class="cm-step-label">Objetivos</span>
+    </button>
+    <button type="button" role="tab" class="cm-step-pill" :class="{ 'is-active': step === 4, 'is-done': step > 4 }" @click="step = 4" :aria-selected="step === 4 ? 'true' : 'false'">
+      <span class="tabular">4</span><span class="cm-step-label">Humor</span>
+    </button>
+    <button type="button" role="tab" class="cm-step-pill" :class="{ 'is-active': step === 5 }" @click="step = 5" :aria-selected="step === 5 ? 'true' : 'false'">
+      <span class="tabular">5</span><span class="cm-step-label">Selar</span>
+    </button>
+  </div>
+
+  <form
+    class="dialog-body"
+    hx-post="/months/{{ month }}/close"
+    hx-target="#workspace"
+    hx-swap="innerHTML"
+    novalidate>
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <input type="hidden" name="selected_day" value="{{ selected_day }}">
+    <input type="hidden" name="macro" value="{{ macro_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="h" value="{{ history_months }}">
+
+    {# PASSO 1: PENDENCIAS DO MES #}
+    <section class="cm-panel" x-show="step === 1">
+      <h3 class="cm-section-heading">1. Conferir pendências do mês</h3>
+      <p class="cm-lead">
+        Veja se alguma entrada ou conta ainda ficou em aberto antes de fechar o caderninho.
+      </p>
+
+      {% if pending_count > 0 %}
+      <div class="cm-summary-grid">
+        <div class="cm-stat">
+          <span class="cm-stat-label">Pendentes no mês</span>
+          <span class="cm-stat-val tabular">{{ pending_count }} item(ns)</span>
+        </div>
+        <div class="cm-stat">
+          <span class="cm-stat-label">Saídas em aberto</span>
+          <span class="cm-stat-val tabular money-mask text-red">{{ pending_expense_total|brl }}</span>
+        </div>
+      </div>
+      <ul class="cm-list" aria-label="Lançamentos pendentes">
+        {% for item in pending_entries %}
+        <li class="cm-list-item">
+          <div style="min-width:0;flex:1;">
+            <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ item.title }}</strong>
+            <span class="text-muted tabular" style="font-size:0.78rem;">Dia {{ "%02d"|format(item.display_day) }} · {{ item.category }} · {{ item.owner_label }}</span>
+          </div>
+          <span class="tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}" style="font-weight:700;white-space:nowrap;">
+            {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="cm-stat" style="background:var(--green-tint);border-color:var(--green-border);">
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--green-dark)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <strong style="color:var(--green-dark);font-size:0.9rem;">Tudo quitado em {{ month_label }}.</strong>
+        </div>
+        <p class="cm-lead" style="color:var(--green-dark);margin-top:0.2rem;font-size:0.82rem;">Nenhum lançamento ficou pendente neste mês.</p>
+      </div>
+      {% endif %}
+
+      {% if unassigned_paid_shared_count > 0 %}
+      <div class="cm-cut-card">
+        <strong style="font-size:0.83rem;color:var(--amber-dark);">
+          {{ unassigned_paid_shared_count }} conta(s) do casal paga(s) sem definir quem pagou.
+        </strong>
+        <span style="font-size:0.8rem;color:var(--amber-dark);">
+          Se quiser deixar o acerto exato, marque o pagador antes de selar o mês.
+        </span>
+      </div>
+      {% endif %}
+    </section>
+
+    {# PASSO 2: ACERTO E PAGADORES #}
+    <section class="cm-panel" x-show="step === 2" x-cloak>
+      <h3 class="cm-section-heading">2. Acerto e pagadores</h3>
+      <p class="cm-lead">
+        Regra ativa: <strong>{{ split_rule_label }}</strong>. Valores considerados nas contas marcadas como pagas.
+      </p>
+
+      <div class="cm-summary-grid">
+        <div class="cm-stat">
+          <span class="cm-stat-label">{{ settings.partner1_name }} pagou (casal)</span>
+          <span class="cm-stat-val tabular money-mask">{{ shared_paid_by_p1|brl }}</span>
+        </div>
+        <div class="cm-stat">
+          <span class="cm-stat-label">{{ settings.partner2_name }} pagou (casal)</span>
+          <span class="cm-stat-val tabular money-mask">{{ shared_paid_by_p2|brl }}</span>
+        </div>
+      </div>
+
+      {% if settlement_amount > 0.004 %}
+      <div class="cm-stat" style="background:var(--rose-tint);border-color:var(--rose-border);">
+        <span class="cm-stat-label" style="color:var(--rose-dark);">Sugestão de acerto do mês</span>
+        <span class="cm-stat-val tabular" style="color:var(--rose-dark);">
+          {{ settlement_from }} transfere <span class="money-mask">{{ settlement_amount|brl }}</span> para {{ settlement_to }}
+        </span>
+      </div>
+      {% else %}
+      <div class="cm-stat" style="background:var(--green-tint);border-color:var(--green-border);">
+        <span class="cm-stat-val" style="color:var(--green-dark);font-size:0.9rem;">
+          Tudo equilibrado entre {{ settings.partner1_name }} e {{ settings.partner2_name }}.
+        </span>
+      </div>
+      {% endif %}
+
+      {% if settlements_month %}
+      <div>
+        <span class="field-label" style="margin-bottom:0.35rem;display:block;">Acertos já registrados em {{ month_label_short }}</span>
+        <ul class="cm-list" style="max-height:130px;">
+          {% for s in settlements_month %}
+          <li class="cm-list-item">
+            <span>{{ s.from_label }} para {{ s.to_label }}{% if s.note %} ({{ s.note }}){% endif %}</span>
+            <strong class="tabular money-mask text-green">{{ s.amount|brl }}</strong>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </section>
+
+    {# PASSO 3: OBJETIVOS #}
+    <section class="cm-panel" x-show="step === 3" x-cloak>
+      <h3 class="cm-section-heading">3. Objetivos e reservas</h3>
+      <p class="cm-lead">
+        Vocês guardaram <strong class="tabular money-mask">{{ goals_contributed_total|brl }}</strong> de <strong class="tabular money-mask">{{ goals_monthly_total|brl }}</strong> planejados ({{ goals_done_count }}/{{ goals_count }} metas do mês).
+      </p>
+
+      {% if goals %}
+      <ul class="cm-list">
+        {% for g in goals %}
+        <li class="cm-list-item" style="flex-direction:column;align-items:stretch;gap:0.35rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <strong style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ g.title }}</strong>
+            <span class="tabular" style="font-size:0.78rem;font-weight:700;color:{% if g.is_contributed %}var(--green-dark){% else %}var(--ink-muted){% endif %};">
+              {% if g.is_contributed %}Guardado{% else %}Pendente{% endif %}: <span class="money-mask">{{ g.monthly_this_month|brl }}</span>
+            </span>
+          </div>
+          <div class="cm-progress-track">
+            <div class="cm-progress-fill" style="width:{{ '%.1f'|format(g.saved_pct_bar) }}%;"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--ink-muted);" class="tabular">
+            <span class="money-mask">{{ g.current_saved|brl }} de {{ g.target_amount|brl }}</span>
+            <span>{{ g.saved_pct_real|pct }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="cm-stat">
+        <span style="font-size:0.86rem;color:var(--ink-muted);">Nenhum objetivo cadastrado ainda. Vocês podem criar o primeiro depois de fechar o mês.</span>
+      </div>
+      {% endif %}
+    </section>
+
+    {# PASSO 4: RESUMO, CORTE E HUMOR #}
+    <section class="cm-panel" x-show="step === 4" x-cloak>
+      <h3 class="cm-section-heading">4. Resumo e como nos sentimos</h3>
+
+      <div class="cm-summary-grid">
+        <div class="cm-stat">
+          <span class="cm-stat-label">Entradas</span>
+          <span class="cm-stat-val tabular money-mask text-green">{{ total_income|brl }}</span>
+        </div>
+        <div class="cm-stat">
+          <span class="cm-stat-label">Saídas</span>
+          <span class="cm-stat-val tabular money-mask text-red">{{ total_expenses|brl }}</span>
+        </div>
+        <div class="cm-stat">
+          <span class="cm-stat-label">Objetivos</span>
+          <span class="cm-stat-val tabular money-mask text-rose">{{ goals_monthly_total|brl }}</span>
+        </div>
+        <div class="cm-stat">
+          <span class="cm-stat-label">Sobra livre</span>
+          <span class="cm-stat-val tabular money-mask {% if free_after_goals >= 0 %}text-green{% else %}text-red{% endif %}">{{ free_after_goals|brl }}</span>
+        </div>
+      </div>
+
+      {% if cut_suggestion %}
+      <div class="cm-cut-card">
+        <span style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--amber-dark);">1 corte do caderno</span>
+        <strong style="font-size:0.9rem;color:var(--ink);">{{ cut_suggestion.title }}{% if cut_suggestion.amount > 0 %} (<span class="tabular money-mask">{{ cut_suggestion.amount|brl }}</span>){% endif %}</strong>
+        <span style="font-size:0.78rem;color:var(--amber-dark);">{{ cut_suggestion.hint }}</span>
+      </div>
+      {% endif %}
+
+      <div class="field">
+        <span class="field-label">Como {{ settings.partner1_name }} sentiu o mês?</span>
+        <div class="cm-mood-grid">
+          {% for val, lbl in mood_options %}
+          <label class="cm-mood-option" :class="{ 'is-selected': moodP1 === '{{ val }}' }">
+            <input type="radio" name="mood_p1" value="{{ val }}" x-model="moodP1">
+            <span>{{ lbl }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">Como {{ settings.partner2_name }} sentiu o mês?</span>
+        <div class="cm-mood-grid">
+          {% for val, lbl in mood_options %}
+          <label class="cm-mood-option" :class="{ 'is-selected': moodP2 === '{{ val }}' }">
+            <input type="radio" name="mood_p2" value="{{ val }}" x-model="moodP2">
+            <span>{{ lbl }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="cm-focus">Foco principal do próximo mês</label>
+        <input
+          id="cm-focus"
+          name="focus_next_month"
+          type="text"
+          maxlength="200"
+          x-model="focusText"
+          placeholder="Ex: Cozinhar mais em casa durante a semana"
+          class="field-input">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="cm-treat">1 prazer aprovado sem culpa</label>
+        <input
+          id="cm-treat"
+          name="approved_treat"
+          type="text"
+          maxlength="160"
+          x-model="treatText"
+          placeholder="Ex: Café especial no sábado de manhã"
+          class="field-input">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="cm-note">Nota-memória do mês</label>
+        <textarea
+          id="cm-note"
+          name="reflection_note"
+          rows="3"
+          maxlength="800"
+          placeholder="Uma frase sobre o que valeu a pena em {{ month_label }}..."
+          class="field-input"
+          style="resize:vertical;">{{ closure.reflection_note if closure else '' }}</textarea>
+      </div>
+    </section>
+
+    {# PASSO 5: SELAR MES #}
+    <section class="cm-panel" x-show="step === 5" x-cloak>
+      <h3 class="cm-section-heading">5. Selar {{ month_label }}</h3>
+      <p class="cm-lead">
+        Ao selar o mês, guardamos uma fotografia dos números e das memórias de vocês. Se precisar ajustar depois, é só reabrir.
+      </p>
+
+      <div class="cm-seal-card">
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          {{ cherry_icon(24) }}
+          <strong style="font-family:var(--font-display);font-size:1.15rem;color:var(--rose-dark);">Resumo do selo de {{ month_label }}</strong>
+        </div>
+
+        <div class="cm-summary-grid">
+          <div class="cm-stat" style="background:var(--surface);">
+            <span class="cm-stat-label">Saldo livre final</span>
+            <span class="cm-stat-val tabular money-mask {% if free_after_goals >= 0 %}text-green{% else %}text-red{% endif %}">{{ free_after_goals|brl }}</span>
+          </div>
+          <div class="cm-stat" style="background:var(--surface);">
+            <span class="cm-stat-label">Humor registrado</span>
+            <span class="cm-stat-val" style="font-size:0.86rem;">
+              {{ settings.partner1_name }}: <span x-text="moodLabel(moodP1)"></span><br>
+              {{ settings.partner2_name }}: <span x-text="moodLabel(moodP2)"></span>
+            </span>
+          </div>
+        </div>
+
+        <div style="font-size:0.84rem;color:var(--ink);" x-show="focusText.trim().length > 0">
+          <strong>Foco próximo mês:</strong> <span x-text="focusText"></span>
+        </div>
+        <div style="font-size:0.84rem;color:var(--ink);" x-show="treatText.trim().length > 0">
+          <strong>Prazer aprovado:</strong> <span x-text="treatText"></span>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:center;">
+        <button type="submit" class="btn btn-rose" style="min-height:46px;padding:0 1.4rem;font-size:0.95rem;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>Selar {{ month_label }}</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="cm-nav-bar">
+      <button type="button" class="btn btn-ghost" @click="if (step > 1) step--" x-show="step > 1">
+        Voltar
+      </button>
+      <button type="button" class="btn btn-ghost" onclick="closeAppDialog()" x-show="step === 1">
+        Agora não
+      </button>
+
+      <span class="text-muted tabular" style="font-size:0.78rem;font-weight:700;" x-text="'Passo ' + step + ' de ' + totalSteps"></span>
+
+      <button type="button" class="btn btn-rose" @click="if (step < totalSteps) step++" x-show="step < totalSteps">
+        Próximo passo
+      </button>
+      <a href="/financas/encontro?month={{ month }}" class="btn btn-outline" x-show="step === totalSteps" style="text-decoration:none;">
+        Modo café
+      </a>
+    </div>
+  </form>
+</div>

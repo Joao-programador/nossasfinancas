@@ -1,0 +1,151 @@
+{% set _tab = active_tab|default('financas') %}
+{% set _mods = enabled_modules if enabled_modules is defined and enabled_modules is mapping else {} %}
+{% set _mod_today = _mods.get('today', true) %}
+{% set _mod_financas = _mods.get('financas', true) %}
+{% set _mod_compras = _mods.get('compras', true) %}
+{% set _mod_casa = _mods.get('casa', true) %}
+{% set _mod_planos = _mods.get('planos', true) %}
+{% set _mod_agenda = _mods.get('agenda', true) %}
+{% set _month = month|default('') %}
+{% set _filter = filter_mode|default('all') %}
+{% set _day = selected_day|default('') %}
+
+<nav class="mobile-bar app-mobile-bar" aria-label="Navegação principal mobile">
+  {% if _mod_today %}
+  <a href="/hoje" class="mobile-bar-link {% if _tab == 'today' %}is-active{% endif %}"{% if _tab == 'today' %} aria-current="page"{% endif %}>Hoje</a>
+  {% endif %}
+  {% if _mod_financas %}
+  <a href="/financas{% if _month %}?month={{ _month }}{% endif %}" class="mobile-bar-link {% if _tab == 'financas' %}is-active{% endif %}"{% if _tab == 'financas' %} aria-current="page"{% endif %}>Finanças</a>
+  {% endif %}
+  {% if _mod_compras %}
+  <a href="/compras" class="mobile-bar-link {% if _tab == 'compras' %}is-active{% endif %}"{% if _tab == 'compras' %} aria-current="page"{% endif %}>Compras</a>
+  {% endif %}
+  {% if _mod_casa %}
+  <a href="/casa" class="mobile-bar-link {% if _tab == 'casa' %}is-active{% endif %}"{% if _tab == 'casa' %} aria-current="page"{% endif %}>Casa</a>
+  {% endif %}
+  <button
+    type="button"
+    class="mobile-bar-link mobile-bar-more {% if _tab in ('planos', 'agenda') %}is-active{% endif %}"
+    aria-haspopup="true"
+    aria-expanded="false"
+    aria-controls="more-sheets-drawer"
+    onclick="openMoreSheetsDrawer()">
+    Mais
+  </button>
+  <button
+    type="button"
+    class="btn btn-rose mobile-bar-add"
+    data-quick-add-trigger
+    aria-label="Captura rápida"
+    title="Captura rápida (q)"
+    hx-get="/modal/quick-add?month={{ _month }}"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+  </button>
+</nav>
+
+<div id="more-sheets-drawer" class="more-sheet" hidden role="dialog" aria-modal="false" aria-label="Mais folhas e ferramentas">
+  <div class="more-sheet-head">
+    <span class="more-sheet-title">Mais do caderninho</span>
+    <button
+      type="button"
+      class="btn-icon more-sheet-close"
+      aria-label="Fechar menu"
+      onclick="openMoreSheetsDrawer()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+  <div class="more-sheet-grid">
+    {% if _mod_planos %}
+    <a href="/planos" class="more-sheet-item {% if _tab == 'planos' %}is-active{% endif %}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+      </svg>
+      <span>Planos</span>
+    </a>
+    {% endif %}
+    {% if _mod_agenda %}
+    <a href="/agenda{% if _month %}?month={{ _month }}{% endif %}" class="more-sheet-item {% if _tab == 'agenda' %}is-active{% endif %}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>Agenda</span>
+    </a>
+    {% endif %}
+    <a href="/financas/encontro{% if _month %}?month={{ _month }}{% endif %}" class="more-sheet-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+        <line x1="6" y1="1" x2="6" y2="4"></line>
+        <line x1="10" y1="1" x2="10" y2="4"></line>
+        <line x1="14" y1="1" x2="14" y2="4"></line>
+      </svg>
+      <span>Encontro do Café</span>
+    </a>
+    <button type="button" class="more-sheet-item" onclick="toggleThemeMode()">
+      <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+      <svg class="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"></circle>
+        <line x1="12" y1="2" x2="12" y2="4"></line>
+        <line x1="12" y1="20" x2="12" y2="22"></line>
+        <line x1="2" y1="12" x2="4" y2="12"></line>
+        <line x1="20" y1="12" x2="22" y2="12"></line>
+      </svg>
+      <span>Tema</span>
+    </button>
+    <button
+      type="button"
+      class="more-sheet-item"
+      hx-get="/modal/backup?month={{ _month }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span>Backup</span>
+    </button>
+    <button
+      type="button"
+      class="more-sheet-item"
+      hx-get="/modal/shortcuts"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+        <line x1="6" y1="10" x2="6.01" y2="10"></line>
+        <line x1="10" y1="10" x2="10.01" y2="10"></line>
+        <line x1="14" y1="10" x2="14.01" y2="10"></line>
+        <line x1="18" y1="10" x2="18.01" y2="10"></line>
+        <line x1="8" y1="14" x2="16" y2="14"></line>
+      </svg>
+      <span>Atalhos</span>
+    </button>
+    <button
+      type="button"
+      class="more-sheet-item"
+      hx-get="/modal/settings?month={{ _month }}&filter={{ _filter }}&day={{ _day }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>Configurações</span>
+    </button>
+  </div>
+</div>
