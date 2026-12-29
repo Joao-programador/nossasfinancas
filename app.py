@@ -12,17 +12,22 @@ from core import config
 from core.security import local_csrf_and_security_middleware
 from repositories.migrations import init_db
 from routers import (
+    agenda,
     budgets,
     categories,
     closures,
     customize,
     entries,
     goals,
+    home,
+    house,
     notes,
     pages,
+    plans,
     quick_add,
     settings,
     settlements,
+    shopping,
     undo,
 )
 
@@ -52,3 +57,8 @@ app.include_router(settlements.router)
 app.include_router(closures.router)
 app.include_router(quick_add.router)
 app.include_router(customize.router)
+app.include_router(home.router)
+app.include_router(shopping.router)
+app.include_router(house.router)
+app.include_router(plans.router)
+app.include_router(agenda.router)

@@ -1,0 +1,652 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+
+<div class="house-tab-wrap" style="display:flex;flex-direction:column;gap:1.1rem;">
+  {% if error_msg %}
+  <div class="error-banner" role="alert">
+    <span>{{ error_msg }}</span>
+  </div>
+  {% endif %}
+
+  <!-- Cofre da Casa -->
+  <section class="life-card" x-data="{ showNewVault: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Cofre e dados da casa</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Senhas de Wi-Fi, códigos de contrato, telefones de emergência e informações importantes. Tudo salvo apenas neste computador.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-rose btn-sm"
+        style="min-height:44px;"
+        @click="showNewVault = !showNewVault"
+        :aria-expanded="showNewVault ? 'true' : 'false'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span x-text="showNewVault ? 'Fechar' : 'Novo registro'">Novo registro</span>
+      </button>
+    </div>
+
+    <!-- Filtro por secao -->
+    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;" role="navigation" aria-label="Filtrar seções do cofre">
+      <a
+        href="/casa?tab=cofre{% if provider_q %}&q={{ provider_q|urlencode }}{% endif %}"
+        hx-get="/casa?tab=cofre{% if provider_q %}&q={{ provider_q|urlencode }}{% endif %}"
+        hx-target="#house-tab-panel"
+        hx-swap="innerHTML"
+        hx-push-url="true"
+        class="quick-add-chip {% if not vault_section %}is-active{% endif %}"
+        style="min-height:44px;">Todas</a>
+      {% for skey, slbl in vault_section_options %}
+      <a
+        href="/casa?tab=cofre&section={{ skey }}{% if provider_q %}&q={{ provider_q|urlencode }}{% endif %}"
+        hx-get="/casa?tab=cofre&section={{ skey }}{% if provider_q %}&q={{ provider_q|urlencode }}{% endif %}"
+        hx-target="#house-tab-panel"
+        hx-swap="innerHTML"
+        hx-push-url="true"
+        class="quick-add-chip {% if vault_section == skey %}is-active{% endif %}"
+        style="min-height:44px;">{{ slbl }}</a>
+      {% endfor %}
+    </div>
+
+    <!-- Novo registro no cofre -->
+    <form
+      x-show="showNewVault"
+      x-cloak
+      hx-post="/casa/cofre"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--rose-border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <input type="hidden" name="provider_q" value="{{ provider_q }}">
+      <input type="hidden" name="vault_section" value="{{ vault_section }}">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-v-title">Título</label>
+          <input id="new-v-title" name="title" type="text" maxlength="80" required class="field-input" placeholder="Ex: Senha do Wi-Fi, Código do gás">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-v-sec">Seção</label>
+          <select id="new-v-sec" name="section" class="field-input">
+            {% for skey, slbl in vault_section_options %}
+            <option value="{{ skey }}" {% if vault_section == skey %}selected{% endif %}>{{ slbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-v-val">Informação / código</label>
+          <input id="new-v-val" name="value_text" type="text" maxlength="300" class="field-input" placeholder="Ex: numero do contrato, senha, telefone">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-v-exp">Validade / vencimento (opcional)</label>
+          <input id="new-v-exp" name="expires_on" type="date" class="field-input tabular">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-v-notes">Observações</label>
+        <input id="new-v-notes" name="notes" type="text" maxlength="400" class="field-input" placeholder="Onde fica o documento físico ou detalhes extras">
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.86rem;font-weight:600;color:var(--ink);cursor:pointer;min-height:44px;">
+        <input type="checkbox" name="is_sensitive" value="1" style="width:18px;height:18px;accent-color:var(--rose);">
+        <span>Dado sensível (mascarar na tela por padrão)</span>
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewVault = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Guardar no cofre</button>
+      </div>
+    </form>
+
+    {% if vault_groups %}
+    <div style="display:flex;flex-direction:column;gap:0.95rem;">
+      {% for grp in vault_groups %}
+      <div>
+        <h3 style="margin:0 0 0.45rem;font-size:0.82rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted);">
+          {{ grp.label }} ({{ grp['items']|length }})
+        </h3>
+        <div class="life-grid-2">
+          {% for vi in grp['items'] %}
+          <article class="vault-card" x-data="{ revealed: false, editing: false, confirmDel: false }">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                  <strong style="font-size:0.94rem;color:var(--ink);">{{ vi.title }}</strong>
+                  {% if vi.is_sensitive_bool %}
+                  <span class="status-pill is-rose">Sensível</span>
+                  {% endif %}
+                  {% if vi.expiry_badge_label %}
+                  <span class="status-pill {{ vi.expiry_badge_cls }} tabular">{{ vi.expiry_badge_label }}</span>
+                  {% endif %}
+                </div>
+                {% if vi.value_text %}
+                <div style="margin-top:0.3rem;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  {% if vi.is_sensitive_bool %}
+                  <span x-show="!revealed" class="sensitive-mask tabular" style="font-size:0.9rem;">••••••••</span>
+                  <span x-show="revealed" x-cloak style="font-size:0.9rem;font-weight:600;color:var(--ink);word-break:break-word;">{{ vi.value_text }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    style="min-height:44px;padding-inline:0.65rem;"
+                    @click="revealed = !revealed"
+                    :aria-expanded="revealed ? 'true' : 'false'">
+                    <svg x-show="!revealed" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    <svg x-show="revealed" x-cloak width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                      <line x1="1" y1="1" x2="23" y2="23"></line>
+                    </svg>
+                    <span x-text="revealed ? 'Esconder' : 'Mostrar'">Mostrar</span>
+                  </button>
+                  {% else %}
+                  <span style="font-size:0.9rem;font-weight:600;color:var(--ink);word-break:break-word;">{{ vi.value_text }}</span>
+                  {% endif %}
+                </div>
+                {% endif %}
+                {% if vi.expires_on_br %}
+                <span class="text-muted tabular" style="font-size:0.78rem;display:block;margin-top:0.2rem;">Validade: {{ vi.expires_on_br }}</span>
+                {% endif %}
+                {% if vi.notes %}
+                <p class="text-muted" style="margin:0.22rem 0 0;font-size:0.8rem;">{{ vi.notes }}</p>
+                {% endif %}
+              </div>
+              <button
+                type="button"
+                class="btn-icon"
+                style="min-width:44px;min-height:44px;"
+                @click="editing = !editing; confirmDel = false"
+                aria-label="Editar {{ vi.title }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+              </button>
+            </div>
+
+            <form
+              x-show="editing"
+              x-cloak
+              hx-post="/casa/cofre/{{ vi.id }}"
+              hx-target="#house-tab-panel"
+              hx-swap="innerHTML"
+              style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+              <input type="hidden" name="provider_q" value="{{ provider_q }}">
+              <input type="hidden" name="vault_section" value="{{ vault_section }}">
+              <div class="field-grid-2">
+                <div class="field">
+                  <label class="field-label">Título</label>
+                  <input name="title" type="text" maxlength="80" required value="{{ vi.title }}" class="field-input">
+                </div>
+                <div class="field">
+                  <label class="field-label">Seção</label>
+                  <select name="section" class="field-input">
+                    {% for skey, slbl in vault_section_options %}
+                    <option value="{{ skey }}" {% if vi.section == skey %}selected{% endif %}>{{ slbl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div class="field-grid-2">
+                <div class="field">
+                  <label class="field-label">Informação</label>
+                  <input name="value_text" type="text" maxlength="300" value="{{ vi.value_text }}" class="field-input">
+                </div>
+                <div class="field">
+                  <label class="field-label">Validade</label>
+                  <input name="expires_on" type="date" value="{{ vi.expires_on or '' }}" class="field-input tabular">
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label">Observações</label>
+                <input name="notes" type="text" maxlength="400" value="{{ vi.notes }}" class="field-input">
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:0.5rem;font-size:0.84rem;font-weight:600;cursor:pointer;min-height:44px;">
+                <input type="checkbox" name="is_sensitive" value="1" {% if vi.is_sensitive_bool %}checked{% endif %} style="width:18px;height:18px;accent-color:var(--rose);">
+                <span>Dado sensível (mascarar)</span>
+              </label>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+                <div>
+                  <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+                  <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      style="min-height:44px;background:var(--red);color:#fff;"
+                      hx-delete="/casa/cofre/{{ vi.id }}?q={{ provider_q|urlencode }}&section={{ vault_section|urlencode }}"
+                      hx-params="none"
+                      hx-target="#house-tab-panel"
+                      hx-swap="innerHTML">Confirmar</button>
+                    <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+                  </span>
+                </div>
+                <div style="display:flex;gap:0.4rem;">
+                  <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+                  <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+                </div>
+              </div>
+            </form>
+          </article>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Cofre vazio nesta seção</strong>
+      <span>Guarde dados úteis como senha do Wi-Fi, código do medidor ou contato de emergência.</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Prestadores de servico -->
+  <section class="life-card" x-data="{ showNewProv: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Prestadores de confiança</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Agenda rápida de eletricista, encanador, chaveiro e outros profissionais que já atenderam bem.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="min-height:44px;"
+        @click="showNewProv = !showNewProv">
+        <span x-text="showNewProv ? 'Fechar' : 'Novo prestador'">Novo prestador</span>
+      </button>
+    </div>
+
+    <form
+      hx-get="/casa"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      hx-push-url="true"
+      style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <input type="hidden" name="tab" value="cofre">
+      <input type="hidden" name="section" value="{{ vault_section }}">
+      <input
+        name="q"
+        type="search"
+        value="{{ provider_q }}"
+        placeholder="Buscar por nome, especialidade ou observação..."
+        aria-label="Buscar prestadores"
+        class="field-input"
+        style="flex:1 1 200px;min-height:44px;">
+      <button type="submit" class="btn btn-ghost btn-sm" style="min-height:44px;">Buscar</button>
+      {% if provider_q %}
+      <a
+        href="/casa?tab=cofre{% if vault_section %}&section={{ vault_section|urlencode }}{% endif %}"
+        class="btn btn-ghost btn-sm"
+        style="min-height:44px;">Limpar</a>
+      {% endif %}
+    </form>
+
+    <form
+      x-show="showNewProv"
+      x-cloak
+      hx-post="/casa/prestadores"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <input type="hidden" name="provider_q" value="{{ provider_q }}">
+      <input type="hidden" name="vault_section" value="{{ vault_section }}">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-pr-name">Nome</label>
+          <input id="new-pr-name" name="name" type="text" maxlength="80" required class="field-input" placeholder="Ex: Carlos Silva">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-pr-spec">Especialidade</label>
+          <select id="new-pr-spec" name="specialty" class="field-input">
+            {% for sp in provider_specialties %}
+            <option value="{{ sp }}">{{ sp }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-pr-phone">Telefone / WhatsApp</label>
+          <input id="new-pr-phone" name="phone" type="tel" maxlength="40" class="field-input tabular" placeholder="(11) 99999-0000">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-pr-price">Último preço (R$)</label>
+          <input id="new-pr-price" name="last_price" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-pr-rating">Avaliação</label>
+          <select id="new-pr-rating" name="rating" class="field-input">
+            {% for rkey, rlbl, _ in provider_rating_options %}
+            <option value="{{ rkey }}" {% if rkey == 'recommended' %}selected{% endif %}>{{ rlbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-pr-notes">Observações</label>
+        <input id="new-pr-notes" name="notes" type="text" maxlength="300" class="field-input" placeholder="Ex: Quem indicou, horário que atende">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewProv = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Salvar prestador</button>
+      </div>
+    </form>
+
+    {% if providers %}
+    <div class="life-grid-2">
+      {% for p in providers %}
+      <article class="provider-card" x-data="{ editing: false, confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;color:var(--ink);">{{ p.name }}</strong>
+              <span class="status-pill {{ p.rating_cls }}">{{ p.rating_label }}</span>
+              <span class="status-pill is-muted">{{ p.specialty }}</span>
+            </div>
+            <div class="text-muted tabular" style="font-size:0.82rem;margin-top:0.28rem;display:flex;flex-wrap:wrap;gap:0.4rem 0.8rem;align-items:center;">
+              {% if p.phone %}
+                {% if p.tel_href %}
+                <a href="{{ p.tel_href }}" style="color:var(--rose-dark);font-weight:700;text-decoration:underline;min-height:44px;display:inline-flex;align-items:center;">
+                  {{ p.phone }}
+                </a>
+                {% else %}
+                <span>{{ p.phone }}</span>
+                {% endif %}
+              {% endif %}
+              {% if p.last_price is not none %}
+              <span>Último: <strong class="money-mask" style="color:var(--ink);">{{ p.last_price|brl }}</strong></span>
+              {% endif %}
+            </div>
+            {% if p.notes %}
+            <p class="text-muted" style="margin:0.2rem 0 0;font-size:0.8rem;">{{ p.notes }}</p>
+            {% endif %}
+          </div>
+          <button
+            type="button"
+            class="btn-icon"
+            style="min-width:44px;min-height:44px;"
+            @click="editing = !editing; confirmDel = false"
+            aria-label="Editar {{ p.name }}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <form
+          x-show="editing"
+          x-cloak
+          hx-post="/casa/prestadores/{{ p.id }}"
+          hx-target="#house-tab-panel"
+          hx-swap="innerHTML"
+          style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+          <input type="hidden" name="provider_q" value="{{ provider_q }}">
+          <input type="hidden" name="vault_section" value="{{ vault_section }}">
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Nome</label>
+              <input name="name" type="text" maxlength="80" required value="{{ p.name }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Especialidade</label>
+              <select name="specialty" class="field-input">
+                {% for sp in provider_specialties %}
+                <option value="{{ sp }}" {% if p.specialty == sp %}selected{% endif %}>{{ sp }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Telefone</label>
+              <input name="phone" type="tel" maxlength="40" value="{{ p.phone }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Último preço (R$)</label>
+              <input name="last_price" type="text" inputmode="decimal" value="{{ p.last_price_input }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Avaliação</label>
+              <select name="rating" class="field-input">
+                {% for rkey, rlbl, _ in provider_rating_options %}
+                <option value="{{ rkey }}" {% if p.rating == rkey %}selected{% endif %}>{{ rlbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Observações</label>
+            <input name="notes" type="text" maxlength="300" value="{{ p.notes }}" class="field-input">
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+              <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="min-height:44px;background:var(--red);color:#fff;"
+                  hx-delete="/casa/prestadores/{{ p.id }}?q={{ provider_q|urlencode }}&section={{ vault_section|urlencode }}"
+                  hx-params="none"
+                  hx-target="#house-tab-panel"
+                  hx-swap="innerHTML">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+              </span>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhum prestador encontrado</strong>
+      <span>{% if provider_q %}Tente limpar a busca ou cadastre um novo contato.{% else %}Salve contatos de confiança para ter sempre à mão em imprevistos.{% endif %}</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Bens e Eletrodomesticos -->
+  <section class="life-card" x-data="{ showNewAsset: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Bens e garantias</h2>
+        <p class="text-muted tabular" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          {{ assets|length }} item(ns){% if assets_total_value > 0 %} · Total registrado: <strong class="money-mask" style="color:var(--ink);">{{ assets_total_value|brl }}</strong>{% endif %}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="min-height:44px;"
+        @click="showNewAsset = !showNewAsset">
+        <span x-text="showNewAsset ? 'Fechar' : 'Novo bem'">Novo bem</span>
+      </button>
+    </div>
+
+    <form
+      x-show="showNewAsset"
+      x-cloak
+      hx-post="/casa/bens"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <input type="hidden" name="provider_q" value="{{ provider_q }}">
+      <input type="hidden" name="vault_section" value="{{ vault_section }}">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-as-name">Nome do bem</label>
+          <input id="new-as-name" name="name" type="text" maxlength="80" required class="field-input" placeholder="Ex: Geladeira, Máquina de lavar">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-as-room">Cômodo</label>
+          <select id="new-as-room" name="room" class="field-input">
+            {% for r in rooms %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-as-brand">Marca / modelo</label>
+          <input id="new-as-brand" name="brand_model" type="text" maxlength="80" class="field-input" placeholder="Ex: Brastemp BRM44">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-as-volt">Voltagem</label>
+          <input id="new-as-volt" name="voltage" type="text" maxlength="20" class="field-input" placeholder="110V, 220V ou Bivolt">
+        </div>
+      </div>
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-as-pdate">Data da compra</label>
+          <input id="new-as-pdate" name="purchase_date" type="date" class="field-input tabular">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-as-price">Valor (R$)</label>
+          <input id="new-as-price" name="purchase_price" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-as-warr">Garantia até</label>
+          <input id="new-as-warr" name="warranty_until" type="date" class="field-input tabular">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-as-notes">Nº de série / observações</label>
+        <input id="new-as-notes" name="serial_or_notes" type="text" maxlength="300" class="field-input" placeholder="Ex: Onde está a nota fiscal">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewAsset = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Salvar bem</button>
+      </div>
+    </form>
+
+    {% if assets %}
+    <div class="life-grid-2">
+      {% for a in assets %}
+      <article class="repair-card" x-data="{ editing: false, confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;color:var(--ink);">{{ a.name }}</strong>
+              <span class="status-pill {{ a.warranty_badge_cls }} tabular">{{ a.warranty_badge_label }}</span>
+              <span class="status-pill is-muted">{{ a.room }}</span>
+            </div>
+            <div class="text-muted tabular" style="font-size:0.8rem;margin-top:0.25rem;display:flex;flex-wrap:wrap;gap:0.35rem 0.7rem;">
+              {% if a.brand_model %}<span>{{ a.brand_model }}</span>{% endif %}
+              {% if a.voltage %}<span>{{ a.voltage }}</span>{% endif %}
+              {% if a.purchase_price is not none %}<span class="money-mask">{{ a.purchase_price|brl }}</span>{% endif %}
+              {% if a.purchase_date_br %}<span>Compra: {{ a.purchase_date_br }}</span>{% endif %}
+              {% if a.warranty_until_br %}<span>Garantia: {{ a.warranty_until_br }}</span>{% endif %}
+            </div>
+            {% if a.serial_or_notes %}
+            <p class="text-muted" style="margin:0.22rem 0 0;font-size:0.8rem;">{{ a.serial_or_notes }}</p>
+            {% endif %}
+          </div>
+          <button
+            type="button"
+            class="btn-icon"
+            style="min-width:44px;min-height:44px;"
+            @click="editing = !editing; confirmDel = false"
+            aria-label="Editar {{ a.name }}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <form
+          x-show="editing"
+          x-cloak
+          hx-post="/casa/bens/{{ a.id }}"
+          hx-target="#house-tab-panel"
+          hx-swap="innerHTML"
+          style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+          <input type="hidden" name="provider_q" value="{{ provider_q }}">
+          <input type="hidden" name="vault_section" value="{{ vault_section }}">
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Nome</label>
+              <input name="name" type="text" maxlength="80" required value="{{ a.name }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Cômodo</label>
+              <select name="room" class="field-input">
+                {% for rm in rooms %}
+                <option value="{{ rm }}" {% if a.room == rm %}selected{% endif %}>{{ rm }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Marca / modelo</label>
+              <input name="brand_model" type="text" maxlength="80" value="{{ a.brand_model }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Voltagem</label>
+              <input name="voltage" type="text" maxlength="20" value="{{ a.voltage }}" class="field-input">
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Data da compra</label>
+              <input name="purchase_date" type="date" value="{{ a.purchase_date or '' }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Valor (R$)</label>
+              <input name="purchase_price" type="text" inputmode="decimal" value="{{ a.purchase_price_input }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Garantia até</label>
+              <input name="warranty_until" type="date" value="{{ a.warranty_until or '' }}" class="field-input tabular">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Nº de série / observações</label>
+            <input name="serial_or_notes" type="text" maxlength="300" value="{{ a.serial_or_notes }}" class="field-input">
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+              <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="min-height:44px;background:var(--red);color:#fff;"
+                  hx-delete="/casa/bens/{{ a.id }}?q={{ provider_q|urlencode }}&section={{ vault_section|urlencode }}"
+                  hx-params="none"
+                  hx-target="#house-tab-panel"
+                  hx-swap="innerHTML">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+              </span>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhum bem cadastrado</strong>
+      <span>Registre eletrodomésticos e móveis importantes para acompanhar voltagem e garantia.</span>
+    </div>
+    {% endif %}
+  </section>
+</div>

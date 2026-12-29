@@ -1,0 +1,350 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+<section style="display:flex;flex-direction:column;gap:1rem;">
+  <div class="life-grid-2" style="align-items:start;">
+    {# COLUNA A: LEMBRETES DO CASAL #}
+    <div class="life-card">
+      <div class="life-card-head">
+        <h2 class="life-card-title">Lembretes do casal</h2>
+      </div>
+
+      {% if rem_errors and rem_errors.get('edit') %}
+      <div class="error-banner" role="alert"><span>{{ rem_errors.edit }}</span></div>
+      {% endif %}
+
+      <div class="agenda-filter-row" role="group" aria-label="Filtrar lembretes">
+        <a
+          href="/agenda?tab=lembretes&month={{ month }}&rem_filter=active"
+          class="btn btn-sm {% if rem_filter == 'active' %}btn-rose{% else %}btn-ghost{% endif %}"
+          hx-get="/agenda?tab=lembretes&month={{ month }}&rem_filter=active"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML">Ativos ({{ rem_counts.active }})</a>
+        <a
+          href="/agenda?tab=lembretes&month={{ month }}&rem_filter=pinned"
+          class="btn btn-sm {% if rem_filter == 'pinned' %}btn-rose{% else %}btn-ghost{% endif %}"
+          hx-get="/agenda?tab=lembretes&month={{ month }}&rem_filter=pinned"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML">Fixados ({{ rem_counts.pinned }})</a>
+        <a
+          href="/agenda?tab=lembretes&month={{ month }}&rem_filter=done"
+          class="btn btn-sm {% if rem_filter == 'done' %}btn-rose{% else %}btn-ghost{% endif %}"
+          hx-get="/agenda?tab=lembretes&month={{ month }}&rem_filter=done"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML">Concluídos ({{ rem_counts.done }})</a>
+      </div>
+
+      <form
+        class="life-card-body"
+        style="padding:0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);"
+        hx-post="/agenda/lembretes"
+        hx-target="#agenda-tab-panel"
+        hx-swap="innerHTML"
+        novalidate>
+        <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <div class="field">
+          <label class="field-label" for="rem-text">Novo lembrete</label>
+          <input
+            id="rem-text"
+            name="text"
+            type="text"
+            maxlength="200"
+            required
+            value="{{ rem_form.get('text', '') if rem_form else '' }}"
+            placeholder="Ex: Ligar para o condomínio, comprar pilha"
+            class="field-input {% if rem_errors and rem_errors.get('text') %}has-error{% endif %}">
+          {% if rem_errors and rem_errors.get('text') %}<p class="field-error">{{ rem_errors.text }}</p>{% endif %}
+        </div>
+        <div class="field-grid-2">
+          <select name="owner" class="field-input" aria-label="Responsável">
+            <option value="couple" {% if not rem_form or rem_form.get('owner', 'couple') == 'couple' %}selected{% endif %}>{{ _lbl.get('couple_label', 'Casal') }}</option>
+            <option value="p1" {% if rem_form and rem_form.get('owner') == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+            <option value="p2" {% if rem_form and rem_form.get('owner') == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+          </select>
+          <input
+            name="due_date"
+            type="date"
+            value="{{ rem_form.get('due_date', '') if rem_form else '' }}"
+            class="field-input tabular"
+            aria-label="Prazo opcional">
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;font-size:0.82rem;">
+            <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;">
+              <input type="checkbox" name="is_pinned" value="1" {% if rem_form and rem_form.get('is_pinned') == '1' %}checked{% endif %}>
+              <span>Fixar na Geladeira</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:0.35rem;cursor:pointer;">
+              <input type="checkbox" name="priority" value="high" {% if rem_form and rem_form.get('priority') == 'high' %}checked{% endif %}>
+              <span>Alta prioridade</span>
+            </label>
+          </div>
+          <button type="submit" class="btn btn-rose btn-sm">Adicionar</button>
+        </div>
+      </form>
+
+      {% if reminders %}
+      <div class="life-card-body">
+        {% for r in reminders %}
+        <div class="reminder-row agenda-rem-row {% if r.is_pinned and not r.is_done %}is-pinned{% endif %} {% if r.is_done %}is-done{% endif %}">
+          <div style="display:flex;align-items:flex-start;gap:0.55rem;min-width:0;flex:1;">
+            <form hx-post="/agenda/lembretes/{{ r.id }}/toggle" hx-target="#agenda-tab-panel" hx-swap="innerHTML" style="display:contents;">
+              <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+              <input type="hidden" name="month" value="{{ month }}">
+              <button
+                type="submit"
+                class="check-btn {% if r.is_done %}is-checked-income{% endif %}"
+                aria-label="{% if r.is_done %}Reabrir{% else %}Concluir{% endif %} lembrete {{ r.text }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </form>
+            <div class="agenda-item-main">
+              <span class="agenda-item-title">
+                {{ r.text }}
+                {% if r.priority == 'high' and not r.is_done %}<span class="status-pill is-red">Prioridade</span>{% endif %}
+                {% if r.is_pinned and not r.is_done %}<span class="status-pill is-rose">Na Geladeira</span>{% endif %}
+              </span>
+              <span class="agenda-item-meta">
+                {{ r.owner_label }}{% if r.due_date_label %} · Prazo {{ r.due_date_label }}{% endif %}
+              </span>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:0.2rem;flex-shrink:0;">
+            {% if not r.is_done %}
+            <form hx-post="/agenda/lembretes/{{ r.id }}/pin" hx-target="#agenda-tab-panel" hx-swap="innerHTML" style="display:inline-flex;">
+              <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+              <input type="hidden" name="month" value="{{ month }}">
+              <button
+                type="submit"
+                class="btn-icon"
+                aria-label="{% if r.is_pinned %}Desfixar{% else %}Fixar{% endif %} na Geladeira de Hoje"
+                title="{% if r.is_pinned %}Desfixar da Geladeira{% else %}Fixar em Hoje{% endif %}"
+                style="{% if r.is_pinned %}color:var(--rose-dark);{% endif %}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="{% if r.is_pinned %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 17v5"></path>
+                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+                </svg>
+              </button>
+            </form>
+            {% endif %}
+            <button
+              type="button"
+              class="btn-icon"
+              aria-label="Excluir lembrete {{ r.text }}"
+              hx-delete="/agenda/lembretes/{{ r.id }}?rem_filter={{ rem_filter }}&month={{ month }}"
+              hx-params="none"
+              hx-target="#agenda-tab-panel"
+              hx-swap="innerHTML">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-zone">
+        <strong>Nenhum lembrete por aqui</strong>
+        <span>Use o campo acima para não deixar passar nada importante.</span>
+      </div>
+      {% endif %}
+    </div>
+
+    {# COLUNA B: COMBINADOS, SONHOS E MARCOS #}
+    <div style="display:flex;flex-direction:column;gap:1rem;">
+      <div class="life-card">
+        <div class="life-card-head">
+          <h2 class="life-card-title">Combinados & Sonhos</h2>
+        </div>
+
+        <form
+          class="life-card-body"
+          style="padding:0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);"
+          hx-post="/agenda/combinados"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML"
+          x-data="{ kind: '{{ agr_form.get('kind', 'agreement') if agr_form else 'agreement' }}' }"
+          novalidate>
+          <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+          <input type="hidden" name="month" value="{{ month }}">
+          <div class="field-grid-2">
+            <select name="kind" x-model="kind" class="field-input" aria-label="Tipo">
+              {% for a_key, a_lbl in agreement_kinds %}
+              <option value="{{ a_key }}">{{ a_lbl }}</option>
+              {% endfor %}
+            </select>
+            <input
+              name="target_year"
+              type="number"
+              min="1900"
+              max="2100"
+              value="{{ agr_form.get('target_year', current_year) if agr_form else current_year }}"
+              placeholder="Ano alvo (opcional)"
+              x-show="kind !== 'agreement'"
+              class="field-input tabular"
+              aria-label="Ano alvo">
+          </div>
+          <div class="field">
+            <input
+              name="title"
+              type="text"
+              maxlength="140"
+              required
+              value="{{ agr_form.get('title', '') if agr_form else '' }}"
+              placeholder="Ex: Conversar 10 min sem celular no jantar"
+              class="field-input {% if agr_errors and agr_errors.get('title') %}has-error{% endif %}"
+              aria-label="Título do combinado ou sonho">
+            {% if agr_errors and agr_errors.get('title') %}<p class="field-error">{{ agr_errors.title }}</p>{% endif %}
+          </div>
+          <div style="display:flex;gap:0.45rem;align-items:center;">
+            <input
+              name="details"
+              type="text"
+              maxlength="300"
+              value="{{ agr_form.get('details', '') if agr_form else '' }}"
+              placeholder="Detalhe opcional"
+              class="field-input"
+              aria-label="Detalhes">
+            <button type="submit" class="btn btn-rose btn-sm" style="white-space:nowrap;">Salvar</button>
+          </div>
+        </form>
+
+        {% for grp_key, grp_title in agreement_kinds %}
+        {% set grp_items = agreements_grouped.get(grp_key, []) %}
+        <div style="display:flex;flex-direction:column;gap:0.4rem;">
+          <h3 class="alert-group-title" style="margin:0.25rem 0 0;">{{ grp_title }} ({{ grp_items|length }})</h3>
+          {% if grp_items %}
+          <div class="agenda-lined-list">
+            {% for a in grp_items %}
+            <div class="agenda-agreement-row {% if a.is_done %}is-done{% endif %}">
+              <div style="display:flex;align-items:flex-start;gap:0.55rem;min-width:0;flex:1;">
+                <form hx-post="/agenda/combinados/{{ a.id }}/toggle" hx-target="#agenda-tab-panel" hx-swap="innerHTML" style="display:contents;">
+                  <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+                  <input type="hidden" name="month" value="{{ month }}">
+                  <input type="hidden" name="create_milestone_flag" value="{{ '1' if grp_key in ('year_dream', 'bucket_list') else '0' }}">
+                  <button
+                    type="submit"
+                    class="check-btn {% if a.is_done %}is-checked-income{% endif %}"
+                    aria-label="{% if a.is_done %}Desmarcar{% else %}Concluir{% endif %} {{ a.title }}"
+                    title="{% if not a.is_done and grp_key in ('year_dream', 'bucket_list') %}Concluir e registrar marco{% else %}Alternar status{% endif %}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </button>
+                </form>
+                <div class="agenda-item-main">
+                  <span class="agenda-item-title">
+                    {{ a.title }}
+                    {% if a.target_year %}<span class="status-pill is-muted tabular">{{ a.target_year }}</span>{% endif %}
+                  </span>
+                  {% if a.details %}<span class="agenda-item-meta">{{ a.details }}</span>{% endif %}
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-icon"
+                aria-label="Excluir {{ a.title }}"
+                hx-delete="/agenda/combinados/{{ a.id }}?rem_filter={{ rem_filter }}&month={{ month }}"
+                hx-params="none"
+                hx-target="#agenda-tab-panel"
+                hx-swap="innerHTML">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                </svg>
+              </button>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="text-muted" style="margin:0;font-size:0.8rem;">Nenhum item ainda.</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="life-card">
+        <div class="life-card-head">
+          <h2 class="life-card-title">Marcos do casal</h2>
+        </div>
+
+        <form
+          class="life-card-body"
+          style="padding:0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);"
+          hx-post="/agenda/marcos"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML"
+          novalidate>
+          <input type="hidden" name="rem_filter" value="{{ rem_filter }}">
+          <input type="hidden" name="month" value="{{ month }}">
+          <div class="field-grid-2">
+            <input
+              name="title"
+              type="text"
+              maxlength="140"
+              required
+              value="{{ ms_form.get('title', '') if ms_form else '' }}"
+              placeholder="Ex: Nos mudamos juntos!"
+              class="field-input {% if ms_errors and ms_errors.get('title') %}has-error{% endif %}"
+              aria-label="Título do marco">
+            <input
+              name="milestone_month"
+              type="month"
+              value="{{ ms_form.get('milestone_month', current_month) if ms_form else current_month }}"
+              class="field-input tabular"
+              aria-label="Mês do marco">
+          </div>
+          <div style="display:flex;gap:0.45rem;align-items:center;">
+            <input
+              name="description"
+              type="text"
+              maxlength="300"
+              value="{{ ms_form.get('description', '') if ms_form else '' }}"
+              placeholder="Uma memória curta (opcional)"
+              class="field-input"
+              aria-label="Descrição">
+            <button type="submit" class="btn btn-green btn-sm" style="white-space:nowrap;">Registrar</button>
+          </div>
+        </form>
+
+        {% if milestones %}
+        <div class="life-card-body">
+          {% for m in milestones %}
+          <div class="agenda-milestone-row">
+            <div class="agenda-item-main">
+              <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span class="status-pill is-green tabular">{{ m.month_label }}</span>
+                <span class="agenda-item-title">{{ m.title }}</span>
+              </div>
+              {% if m.description %}<span class="agenda-item-meta">{{ m.description }}</span>{% endif %}
+            </div>
+            <button
+              type="button"
+              class="btn-icon"
+              aria-label="Excluir marco {{ m.title }}"
+              hx-delete="/agenda/marcos/{{ m.id }}?rem_filter={{ rem_filter }}&month={{ month }}"
+              hx-params="none"
+              hx-target="#agenda-tab-panel"
+              hx-swap="innerHTML">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              </svg>
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-zone">
+          <strong>História começando</strong>
+          <span>Ao concluir sonhos ou registrar marcos, eles aparecem aqui.</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

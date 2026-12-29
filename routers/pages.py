@@ -17,7 +17,7 @@ from repositories.entries import fetch_entries_for_month, search_entries
 from repositories.goals import fetch_goals_for_month
 from repositories.notes import fetch_notes
 from repositories.settings import get_settings
-from routers.web import maybe_set_push_url, templates
+from routers.web import build_shell_context, maybe_set_push_url, parse_history_months, templates
 from services.finance import build_day_panel_context, build_history_series, build_workspace_context
 from services.formatting import (
     format_brl,
@@ -27,6 +27,7 @@ from services.formatting import (
     owner_label,
     valid_month,
 )
+from services.home_today import build_today_context
 
 router = APIRouter()
 
@@ -50,8 +51,16 @@ def index(
     macro: str = Query(default=""),
     status: str = Query(default="all"),
     q: str = Query(default=""),
-    h: int = Query(default=6),
+    h: str = Query(default="6"),
 ) -> HTMLResponse:
+    has_fin_params = any([month is not None, filter != "all", day is not None, bool(macro), status != "all", bool(q), h == "12"])
+    if not has_fin_params:
+        with db_session() as conn:
+            st = get_settings(conn)
+        if st.get("default_home_tab", "today") == "today":
+            shell = build_shell_context("today", show_month_nav=False)
+            ctx = {**shell, **build_today_context()}
+            return templates.TemplateResponse(request, "today/page.html", ctx)
     ctx = build_workspace_context(
         valid_month(month),
         filter,
@@ -59,7 +68,7 @@ def index(
         macro_filter=macro,
         status_filter=status,
         search_q=q,
-        history_months=h,
+        history_months=parse_history_months(h),
     )
     return templates.TemplateResponse(request, "index.html", ctx)
 
@@ -180,8 +189,42 @@ def _build_search_context(target_month: str, q: str) -> dict:
         "goal_results": goal_results,
         "note_results": note_results,
         "category_results": category_results,
+        "life_results": _search_life_modules(q_norm),
         "settings": settings,
     }
+
+
+def _search_life_modules(q_norm: str) -> list[dict]:
+    if not q_norm:
+        return []
+    out: list[dict] = []
+    specs = (
+        ("shopping_items", "title", "Compras", "/compras?tab=precisamos"),
+        ("grocery_items", "name", "Mercado", "/compras?tab=mercado"),
+        ("house_repairs", "title", "Conserto", "/casa?tab=consertos"),
+        ("house_tasks", "title", "Tarefa", "/casa?tab=tarefas"),
+        ("service_providers", "name", "Prestador", "/casa?tab=cofre"),
+        ("date_ideas", "title", "Passeio", "/planos?tab=passeios"),
+        ("trips", "title", "Viagem", "/planos?tab=viagens"),
+        ("agenda_events", "title", "Agenda", "/agenda?tab=calendario"),
+        ("important_dates", "title", "Data Importante", "/agenda?tab=datas"),
+        ("couple_reminders", "text", "Lembrete", "/agenda?tab=lembretes"),
+    )
+    with db_session() as conn:
+        for table, col, badge, url in specs:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table,),
+            ).fetchone()
+            if not exists:
+                continue
+            rows = conn.execute(f"SELECT id, {col} AS label FROM {table} LIMIT 200").fetchall()
+            for r in rows:
+                if q_norm in normalize_search_text(r["label"]):
+                    out.append({"badge": badge, "label": r["label"], "url": url})
+                    if len(out) >= 25:
+                        return out
+    return out
 
 
 @router.get("/modal/search", response_class=HTMLResponse)

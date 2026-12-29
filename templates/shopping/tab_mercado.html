@@ -1,0 +1,337 @@
+{% from "macros/ui.html" import cherry_icon %}
+{% set _lbl = labels if labels is defined and labels is mapping else {} %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+{% set _couple = _lbl.get('couple_label', 'Casal') %}
+{% set _counts = tab_counts|default({'mercado': 0, 'precisamos': 0, 'despensa': 0}) %}
+
+<nav class="subtabs-bar" aria-label="Sub-abas de {{ _lbl.get('tab_compras', 'Compras') }}">
+  <a
+    href="/compras?tab=mercado"
+    hx-get="/compras/tab/mercado"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link is-active"
+    style="min-height:44px;"
+    aria-current="page">
+    <span>{{ _lbl.get('sub_comp_mercado', 'Mercado') }}</span>
+    {% if _counts.mercado > 0 %}
+    <span class="status-pill is-rose tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.mercado }}</span>
+    {% endif %}
+  </a>
+  <a
+    href="/compras?tab=precisamos"
+    hx-get="/compras/tab/precisamos"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link"
+    style="min-height:44px;">
+    <span>{{ _lbl.get('sub_comp_precisamos', 'Precisamos Comprar') }}</span>
+    {% if _counts.precisamos > 0 %}
+    <span class="status-pill is-muted tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.precisamos }}</span>
+    {% endif %}
+  </a>
+  <a
+    href="/compras?tab=despensa"
+    hx-get="/compras/tab/despensa"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link"
+    style="min-height:44px;">
+    <span>{{ _lbl.get('sub_comp_despensa', 'Despensa & Medidas') }}</span>
+    {% if _counts.despensa > 0 %}
+    <span class="status-pill is-amber tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.despensa }}</span>
+    {% endif %}
+  </a>
+</nav>
+
+{% if inline_error %}
+<div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+  <span>{{ inline_error }}</span>
+  <button type="button" class="btn btn-sm btn-red-soft" onclick="this.parentElement.remove()" style="min-height:44px;">Fechar</button>
+</div>
+{% endif %}
+
+<section class="life-card" style="margin-bottom:1rem;">
+  <div class="life-card-head">
+    <h2 class="life-card-title" style="display:flex;align-items:center;gap:0.45rem;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="21" r="1"></circle>
+        <circle cx="20" cy="21" r="1"></circle>
+        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+      </svg>
+      <span>Adicionar ao {{ _lbl.get('sub_comp_mercado', 'Mercado') }}</span>
+    </h2>
+    {% if all_estimated_total > 0 %}
+    <span class="status-pill is-green tabular">
+      Lista estimada: <span class="money-mask">{{ all_estimated_total|brl }}</span>
+    </span>
+    {% endif %}
+  </div>
+
+  <form
+    hx-post="/compras/mercado"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:0.55rem;align-items:end;">
+    <div class="field" style="grid-column:span 1;">
+      <label class="field-label" for="groc-name">Item</label>
+      <input id="groc-name" name="name" type="text" maxlength="80" required placeholder="Ex: Leite integral" class="field-input" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="groc-aisle">Corredor</label>
+      <input id="groc-aisle" name="aisle" type="text" list="aisle-datalist" maxlength="40" value="{{ aisle_options[0] if aisle_options else 'Mercearia' }}" class="field-input" style="min-height:44px;">
+      <datalist id="aisle-datalist">
+        {% for a in aisle_options %}
+        <option value="{{ a }}"></option>
+        {% endfor %}
+      </datalist>
+    </div>
+    <div class="field">
+      <label class="field-label" for="groc-qty">Qtd</label>
+      <input id="groc-qty" name="quantity_label" type="text" maxlength="30" value="1 un" placeholder="2 kg, 1 cx" class="field-input" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="groc-price">Preço est. (R$)</label>
+      <input id="groc-price" name="estimated_price" type="text" inputmode="decimal" placeholder="Opcional" class="field-input tabular money-mask" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="groc-added-by">Quem pediu</label>
+      <select id="groc-added-by" name="added_by" class="field-input" style="min-height:44px;">
+        <option value="couple">{{ _couple }}</option>
+        <option value="p1">{{ _p1 }}</option>
+        <option value="p2">{{ _p2 }}</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="groc-notes">Obs.</label>
+      <input id="groc-notes" name="notes" type="text" maxlength="200" placeholder="Marca, tipo" class="field-input" style="min-height:44px;">
+    </div>
+    <div>
+      <button type="submit" class="btn btn-rose" style="width:100%;min-height:44px;">+ Colocar na lista</button>
+    </div>
+  </form>
+</section>
+
+{% if total_count == 0 %}
+<section class="life-card" style="text-align:center;padding:2rem 1.25rem;align-items:center;">
+  {{ cherry_icon(36) }}
+  <h2 class="life-card-title">Lista de mercado vazia</h2>
+  <p class="text-muted" style="margin:0;max-width:360px;font-size:0.9rem;">
+    Adicione itens acima ou envie direto da aba {{ _lbl.get('sub_comp_despensa', 'Despensa & Medidas') }}.
+  </p>
+</section>
+{% else %}
+
+<section class="life-card" style="margin-bottom:1rem;">
+  <div class="life-card-head">
+    <h2 class="life-card-title">Falta pegar ({{ pending_count }})</h2>
+    <span class="text-muted tabular" style="font-size:0.82rem;">Toque na linha inteira para pôr no carrinho</span>
+  </div>
+
+  {% if pending_groups %}
+    {% for grp in pending_groups %}
+    <div>
+      <div class="grocery-aisle-head">
+        <span>{{ grp.aisle }} ({{ grp.count }})</span>
+        {% if grp.subtotal > 0 %}
+        <span class="tabular money-mask" style="font-size:0.78rem;color:var(--ink-muted);">{{ grp.subtotal|brl }}</span>
+        {% endif %}
+      </div>
+      <div style="border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius-sm) var(--radius-sm);overflow:hidden;">
+        {% for item in grp.rows %}
+        <div x-data="{ editing: false }" style="border-bottom:1px solid var(--border);">
+          <div class="grocery-row" style="border-bottom:none;padding:0;gap:0.25rem;">
+            <form
+              hx-post="/compras/mercado/{{ item.id }}/toggle"
+              hx-target="#compras-content"
+              hx-swap="innerHTML"
+              style="flex:1;min-width:0;display:flex;">
+              <button
+                type="submit"
+                style="flex:1;min-width:0;min-height:48px;display:flex;align-items:center;gap:0.65rem;padding:0.45rem 0.65rem;background:transparent;border:none;color:var(--ink);text-align:left;cursor:pointer;font-family:var(--font-sans);"
+                aria-label="Colocar {{ item.name }} no carrinho">
+                <span style="width:22px;height:22px;border-radius:6px;border:2px solid var(--border-strong);flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--surface);"></span>
+                <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:0.12rem;">
+                  <span style="font-weight:600;font-size:0.94rem;overflow-wrap:anywhere;">
+                    {{ item.name }}
+                    <span class="status-pill is-muted" style="font-weight:600;font-size:0.72rem;margin-left:0.25rem;">{{ item.quantity_label }}</span>
+                  </span>
+                  <span class="text-muted tabular" style="font-size:0.78rem;">
+                    {{ item.owner_label }}
+                    {% if item.notes %} | {{ item.notes }}{% endif %}
+                    {% if item.last_price is not none %}
+                     | Último pago: <span class="money-mask">{{ item.last_price|brl }}</span>{% if item.last_store_name %} ({{ item.last_store_name }}){% endif %}
+                    {% endif %}
+                  </span>
+                </span>
+                {% if item.effective_price is not none %}
+                <span class="tabular money-mask" style="font-weight:700;font-size:0.88rem;color:{% if item.price_is_from_history %}var(--ink-muted){% else %}var(--green-dark){% endif %};flex-shrink:0;">
+                  {% if item.price_is_from_history %}~{% endif %}{{ item.effective_price|brl }}
+                </span>
+                {% endif %}
+              </button>
+            </form>
+            <div style="display:flex;align-items:center;gap:0.15rem;padding-right:0.35rem;flex-shrink:0;">
+              <button
+                type="button"
+                class="btn-icon"
+                style="min-width:44px;min-height:44px;"
+                @click="editing = !editing"
+                :aria-expanded="editing ? 'true' : 'false'"
+                aria-label="Editar {{ item.name }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="btn-icon"
+                style="min-width:44px;min-height:44px;color:var(--red-dark);"
+                hx-delete="/compras/mercado/{{ item.id }}"
+                hx-params="none"
+                hx-target="#compras-content"
+                hx-swap="innerHTML"
+                hx-confirm="Remover '{{ item.name }}' da lista?"
+                aria-label="Excluir {{ item.name }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <form
+            x-show="editing"
+            x-cloak
+            hx-post="/compras/mercado/{{ item.id }}"
+            hx-target="#compras-content"
+            hx-swap="innerHTML"
+            style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:0.45rem;padding:0.65rem;background:var(--surface-soft);border-top:1px solid var(--border);align-items:end;">
+            <input name="name" type="text" maxlength="80" value="{{ item.name }}" required aria-label="Nome" class="field-input" style="min-height:44px;">
+            <input name="aisle" type="text" list="aisle-datalist" maxlength="40" value="{{ item.aisle }}" aria-label="Corredor" class="field-input" style="min-height:44px;">
+            <input name="quantity_label" type="text" maxlength="30" value="{{ item.quantity_label }}" aria-label="Quantidade" class="field-input" style="min-height:44px;">
+            <input name="estimated_price" type="text" inputmode="decimal" value="{{ item.price_input }}" placeholder="R$" aria-label="Preço estimado" class="field-input tabular money-mask" style="min-height:44px;">
+            <select name="added_by" aria-label="Quem pediu" class="field-input" style="min-height:44px;">
+              <option value="couple" {% if item.added_by == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+              <option value="p1" {% if item.added_by == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+              <option value="p2" {% if item.added_by == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+            </select>
+            <input name="notes" type="text" maxlength="200" value="{{ item.notes }}" placeholder="Observação" aria-label="Observação" class="field-input" style="min-height:44px;">
+            <div style="display:flex;gap:0.35rem;">
+              <button type="submit" class="btn btn-rose btn-sm" style="flex:1;min-height:44px;">Salvar</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+            </div>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-muted" style="margin:0;font-size:0.9rem;">Tudo da lista já está no carrinho.</p>
+  {% endif %}
+</section>
+
+{% if cart_items %}
+<section class="life-card" style="margin-bottom:1rem;border-color:var(--green-border);">
+  <div class="life-card-head">
+    <h2 class="life-card-title" style="color:var(--green-dark);">No carrinho ({{ cart_count }})</h2>
+    <span class="status-pill is-green tabular">
+      Subtotal: <span class="money-mask">{{ cart_estimated_total|brl }}</span>
+    </span>
+  </div>
+
+  <div style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+    {% for item in cart_items %}
+    <div class="grocery-row is-checked" style="flex-wrap:wrap;gap:0.4rem;padding:0.25rem 0.5rem;">
+      <form
+        hx-post="/compras/mercado/{{ item.id }}/toggle"
+        hx-target="#compras-content"
+        hx-swap="innerHTML"
+        style="flex:1;min-width:170px;display:flex;">
+        <button
+          type="submit"
+          style="flex:1;min-width:0;min-height:48px;display:flex;align-items:center;gap:0.65rem;padding:0.35rem 0.25rem;background:transparent;border:none;color:var(--ink);text-align:left;cursor:pointer;font-family:var(--font-sans);"
+          aria-label="Tirar {{ item.name }} do carrinho">
+          <span style="width:22px;height:22px;border-radius:6px;border:2px solid var(--green);background:var(--green);color:#fff;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;">
+            <span style="text-decoration:line-through;font-weight:600;font-size:0.92rem;overflow-wrap:anywhere;">{{ item.name }}</span>
+            <span class="text-muted tabular" style="font-size:0.76rem;">
+              {{ item.aisle }} | {{ item.quantity_label }}
+              {% if item.last_price is not none %} | Último: <span class="money-mask">{{ item.last_price|brl }}</span>{% endif %}
+            </span>
+          </span>
+        </button>
+      </form>
+
+      <form
+        hx-post="/compras/mercado/{{ item.id }}/price"
+        hx-target="#compras-content"
+        hx-swap="innerHTML"
+        style="display:flex;align-items:center;gap:0.3rem;flex-shrink:0;">
+        <input
+          name="estimated_price"
+          type="text"
+          inputmode="decimal"
+          value="{{ item.price_input }}"
+          placeholder="R$ real"
+          aria-label="Preço real de {{ item.name }}"
+          class="field-input tabular money-mask"
+          style="width:94px;min-height:44px;text-align:right;font-size:0.86rem;">
+        <button type="submit" class="btn btn-outline btn-sm" style="min-height:44px;">OK</button>
+      </form>
+
+      <button
+        type="button"
+        class="btn-icon"
+        style="min-width:44px;min-height:44px;color:var(--red-dark);"
+        hx-delete="/compras/mercado/{{ item.id }}"
+        hx-params="none"
+        hx-target="#compras-content"
+        hx-swap="innerHTML"
+        hx-confirm="Excluir '{{ item.name }}'?"
+        aria-label="Excluir {{ item.name }}">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+        </svg>
+      </button>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="cart-checkout-bar" role="region" aria-label="Resumo do carrinho">
+  <div style="display:flex;flex-direction:column;gap:0.15rem;min-width:0;">
+    <strong class="tabular" style="font-size:0.95rem;">
+      {{ cart_count }} de {{ total_count }} itens no carrinho
+    </strong>
+    <span class="tabular" style="font-size:0.84rem;">
+      Estimado: <strong class="money-mask">{{ cart_estimated_total|brl }}</strong>
+      {% if cart_missing_price_count > 0 %}
+      ({{ cart_missing_price_count }} sem preço)
+      {% endif %}
+    </span>
+  </div>
+  <button
+    type="button"
+    class="btn btn-green"
+    style="min-height:44px;"
+    {% if cart_count == 0 %}disabled{% endif %}
+    hx-get="/compras/mercado/checkout-modal"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML">
+    Fechar compra e lançar nas Finanças
+  </button>
+</div>
+{% endif %}

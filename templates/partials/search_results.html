@@ -1,5 +1,5 @@
 <div id="search-results">
-  {% set has_any = (results|default([])) or (goal_results|default([])) or (note_results|default([])) or (category_results|default([])) %}
+  {% set has_any = (results|default([])) or (goal_results|default([])) or (note_results|default([])) or (category_results|default([])) or (life_results|default([])) %}
   {% if results %}
   <div class="search-group">
     <h3 class="search-group-heading">Lançamentos</h3>
@@ -93,6 +93,22 @@
         {% if c.target_pct %}
         <span class="node-row-val tabular text-muted">{{ c.target_pct|pct }}</span>
         {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if life_results|default([]) %}
+  <div class="search-group">
+    <h3 class="search-group-heading">Outras folhas do caderno</h3>
+    <ul class="node-list" style="border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;">
+      {% for lr in life_results %}
+      <li class="node-row">
+        <a href="{{ lr.url }}" class="node-row-main" style="text-decoration:none;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;" onclick="closeAppDialog()">
+          <span class="node-row-title">{{ lr.label }}</span>
+          <span class="status-pill is-rose">{{ lr.badge }}</span>
+        </a>
       </li>
       {% endfor %}
     </ul>

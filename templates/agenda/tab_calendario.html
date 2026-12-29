@@ -1,0 +1,360 @@
+{% set _lf = 1 if layer_fin else 0 %}
+{% set _le = 1 if layer_ev else 0 %}
+{% set _ld = 1 if layer_dt else 0 %}
+{% set _lh = 1 if layer_house else 0 %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _dp = day_panel if day_panel is defined else {} %}
+
+{% macro render_day_panel(dp, month, _lf, _le, _ld, _lh, event_categories, settings, _lbl, event_errors, event_form) -%}
+<aside id="agenda-day-panel" class="day-panel" aria-live="polite" x-data="{ showEventForm: {{ 'true' if event_errors else 'false' }} }">
+  <div class="day-panel-head">
+    <div style="min-width:0;">
+      <h3 class="day-panel-title">{{ dp.selected_day_label }}</h3>
+      <p class="day-panel-totals tabular">
+        {% if _lf and (dp.fin_income > 0 or dp.fin_expense > 0) %}
+          {% if dp.fin_income > 0 %}<span class="text-green money-mask">Entradas: {{ dp.fin_income|brl }}</span>{% endif %}
+          {% if dp.fin_expense > 0 %}<span class="text-red money-mask">Gastos: {{ dp.fin_expense|brl }}</span>{% endif %}
+        {% endif %}
+        {% if dp.total_items == 0 %}
+          <span>Dia livre nas camadas visíveis</span>
+        {% endif %}
+      </p>
+    </div>
+    <button
+      type="button"
+      class="btn btn-rose btn-sm"
+      @click="showEventForm = !showEventForm"
+      :aria-expanded="showEventForm ? 'true' : 'false'">
+      + Compromisso
+    </button>
+  </div>
+
+  <div class="day-panel-body">
+    {% if dp.ev_items %}
+    <div class="agenda-panel-group">
+      <h4 class="agenda-panel-group-title">
+        <span class="agenda-dot agenda-dot-ev" aria-hidden="true"></span>
+        <span>Compromissos ({{ dp.ev_items|length }})</span>
+      </h4>
+      {% for ev in dp.ev_items %}
+      <div class="agenda-item-row">
+        <div class="agenda-item-main">
+          <span class="agenda-item-title">
+            {% if ev.event_time %}<span class="tabular text-rose">{{ ev.event_time }}</span> · {% endif %}{{ ev.title }}
+          </span>
+          <span class="agenda-item-meta">
+            {{ ev.category_label }} · {{ ev.owner_label }}{% if ev.location %} · {{ ev.location }}{% endif %}
+          </span>
+          {% if ev.notes %}<span class="agenda-item-meta">{{ ev.notes }}</span>{% endif %}
+        </div>
+        <button
+          type="button"
+          class="btn-icon"
+          aria-label="Excluir compromisso {{ ev.title }}"
+          title="Excluir compromisso"
+          hx-delete="/agenda/eventos/{{ ev.id }}?month={{ month }}&day={{ dp.selected_day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+          hx-params="none"
+          hx-target="#agenda-tab-panel"
+          hx-swap="innerHTML"
+          hx-confirm="Excluir este compromisso?">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+          </svg>
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if dp.dt_items %}
+    <div class="agenda-panel-group">
+      <h4 class="agenda-panel-group-title">
+        <span class="agenda-dot agenda-dot-dt" aria-hidden="true"></span>
+        <span>Datas Importantes ({{ dp.dt_items|length }})</span>
+      </h4>
+      {% for dt in dp.dt_items %}
+      <div class="agenda-item-row" style="border-left:3px solid var(--rose);">
+        <div class="agenda-item-main">
+          <span class="agenda-item-title">{{ dt.title }}{% if dt.years_label %} <span class="status-pill is-rose">{{ dt.years_label }}</span>{% endif %}</span>
+          <span class="agenda-item-meta">{{ dt.kind_label }} · {{ dt.owner_label }}</span>
+        </div>
+        <a href="/agenda?tab=datas&month={{ month }}" class="btn btn-ghost btn-sm" style="text-decoration:none;">Ver</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if dp.fin_items %}
+    <div class="agenda-panel-group">
+      <h4 class="agenda-panel-group-title">
+        <span class="agenda-dot agenda-dot-fin" aria-hidden="true"></span>
+        <span>Finanças ({{ dp.fin_items|length }})</span>
+      </h4>
+      {% for item in dp.fin_items %}
+      <div class="agenda-item-row">
+        <div class="agenda-item-main">
+          <span class="agenda-item-title">{{ item.title }}{% if item.is_done %} <span class="status-pill is-green">Feito</span>{% endif %}</span>
+          <span class="agenda-item-meta">{{ item.category }} · {{ item.owner_label }}</span>
+        </div>
+        <span class="tabular money-mask {% if item.kind == 'income' %}text-green{% else %}text-red{% endif %}" style="font-weight:700;font-size:0.84rem;white-space:nowrap;">
+          {% if item.kind == 'income' %}+{% else %}-{% endif %}{{ item.amount|brl }}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if dp.house_items %}
+    <div class="agenda-panel-group">
+      <h4 class="agenda-panel-group-title">
+        <span class="agenda-dot agenda-dot-house" aria-hidden="true"></span>
+        <span>Casa & Manutenção ({{ dp.house_items|length }})</span>
+      </h4>
+      {% for h in dp.house_items %}
+      <div class="agenda-item-row" style="border-left:3px solid var(--amber);">
+        <div class="agenda-item-main">
+          <span class="agenda-item-title">{{ h.title }}</span>
+          <span class="agenda-item-meta">
+            {{ h.source_label }} · {{ h.room }} · {{ h.owner_label }}
+            {% if h.estimated_cost %} · <span class="money-mask tabular">{{ h.estimated_cost|brl }}</span>{% endif %}
+          </span>
+        </div>
+        <a href="{{ h.url }}" class="btn btn-ghost btn-sm" style="text-decoration:none;">Abrir</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if dp.total_items == 0 %}
+    <div class="empty-zone" style="margin:0.75rem;">
+      <strong>Dia livre no calendário</strong>
+      <span>Nada marcado para {{ dp.selected_day_label }}.</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <form
+    x-show="showEventForm"
+    x-cloak
+    class="agenda-inline-form"
+    hx-post="/agenda/eventos"
+    hx-target="#agenda-tab-panel"
+    hx-swap="innerHTML"
+    novalidate>
+    <input type="hidden" name="view_month" value="{{ month }}">
+    <input type="hidden" name="layer_fin" value="{{ _lf }}">
+    <input type="hidden" name="layer_ev" value="{{ _le }}">
+    <input type="hidden" name="layer_dt" value="{{ _ld }}">
+    <input type="hidden" name="layer_house" value="{{ _lh }}">
+
+    <strong style="font-size:0.84rem;color:var(--ink);">Novo compromisso</strong>
+    <div class="field">
+      <label class="field-label" for="ev-title">Título</label>
+      <input
+        id="ev-title"
+        name="title"
+        type="text"
+        maxlength="120"
+        required
+        value="{{ event_form.get('title', '') if event_form else '' }}"
+        placeholder="Ex: Jantar com amigos, consulta, dentista"
+        class="field-input {% if event_errors and event_errors.get('title') %}has-error{% endif %}">
+      {% if event_errors and event_errors.get('title') %}<p class="field-error">{{ event_errors.title }}</p>{% endif %}
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="ev-date">Data</label>
+        <input
+          id="ev-date"
+          name="event_date"
+          type="date"
+          required
+          value="{{ event_form.get('event_date', dp.selected_date_iso) if event_form else dp.selected_date_iso }}"
+          class="field-input tabular {% if event_errors and event_errors.get('event_date') %}has-error{% endif %}">
+        {% if event_errors and event_errors.get('event_date') %}<p class="field-error">{{ event_errors.event_date }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label class="field-label" for="ev-time">Horário (opcional)</label>
+        <input
+          id="ev-time"
+          name="event_time"
+          type="time"
+          value="{{ event_form.get('event_time', '') if event_form else '' }}"
+          class="field-input tabular {% if event_errors and event_errors.get('event_time') %}has-error{% endif %}">
+        {% if event_errors and event_errors.get('event_time') %}<p class="field-error">{{ event_errors.event_time }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="ev-owner">Responsável</label>
+        <select id="ev-owner" name="owner" class="field-input">
+          <option value="couple" {% if not event_form or event_form.get('owner', 'couple') == 'couple' %}selected{% endif %}>{{ _lbl.get('couple_label', 'Casal') }}</option>
+          <option value="p1" {% if event_form and event_form.get('owner') == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if event_form and event_form.get('owner') == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="ev-cat">Categoria</label>
+        <select id="ev-cat" name="category" class="field-input">
+          {% for c_key, c_lbl in event_categories %}
+          <option value="{{ c_key }}" {% if event_form and event_form.get('category') == c_key %}selected{% endif %}>{{ c_lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="ev-loc">Local (opcional)</label>
+      <input
+        id="ev-loc"
+        name="location"
+        type="text"
+        maxlength="120"
+        value="{{ event_form.get('location', '') if event_form else '' }}"
+        placeholder="Ex: Clínica, parque, em casa"
+        class="field-input">
+    </div>
+
+    <div style="display:flex;gap:0.45rem;justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost btn-sm" @click="showEventForm = false">Cancelar</button>
+      <button type="submit" class="btn btn-rose btn-sm">Salvar compromisso</button>
+    </div>
+  </form>
+
+  <div class="day-panel-foot">
+    <button
+      type="button"
+      class="btn btn-green-soft btn-sm"
+      style="flex:1;"
+      hx-get="/modal/entry/new?month={{ month }}&kind=income&owner=p1&day={{ dp.selected_day }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      + Entrada dia {{ "%02d"|format(dp.selected_day) }}
+    </button>
+    <button
+      type="button"
+      class="btn btn-red-soft btn-sm"
+      style="flex:1;"
+      hx-get="/modal/entry/new?month={{ month }}&kind=expense&owner=couple&day={{ dp.selected_day }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      + Gasto dia {{ "%02d"|format(dp.selected_day) }}
+    </button>
+  </div>
+</aside>
+{%- endmacro %}
+
+{% if render_day_panel_only|default(false) %}
+  {{ render_day_panel(_dp, month, _lf, _le, _ld, _lh, event_categories, settings, _lbl, event_errors, event_form) }}
+{% else %}
+<section style="display:flex;flex-direction:column;gap:0.9rem;">
+  <div class="agenda-layers" role="group" aria-label="Camadas do calendário">
+    <a
+      href="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ 0 if layer_fin else 1 }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+      class="agenda-layer-pill {% if layer_fin %}is-on-fin{% endif %}"
+      hx-get="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ 0 if layer_fin else 1 }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+      hx-target="#agenda-tab-panel"
+      hx-swap="innerHTML"
+      aria-pressed="{{ 'true' if layer_fin else 'false' }}">
+      <span class="agenda-dot agenda-dot-fin" aria-hidden="true"></span>
+      <span>Finanças ({{ layer_counts.fin }})</span>
+    </a>
+    <a
+      href="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ 0 if layer_ev else 1 }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+      class="agenda-layer-pill {% if layer_ev %}is-on-ev{% endif %}"
+      hx-get="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ 0 if layer_ev else 1 }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+      hx-target="#agenda-tab-panel"
+      hx-swap="innerHTML"
+      aria-pressed="{{ 'true' if layer_ev else 'false' }}">
+      <span class="agenda-dot agenda-dot-ev" aria-hidden="true"></span>
+      <span>Compromissos ({{ layer_counts.ev }})</span>
+    </a>
+    <a
+      href="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ 0 if layer_dt else 1 }}&layer_house={{ _lh }}"
+      class="agenda-layer-pill {% if layer_dt %}is-on-dt{% endif %}"
+      hx-get="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ 0 if layer_dt else 1 }}&layer_house={{ _lh }}"
+      hx-target="#agenda-tab-panel"
+      hx-swap="innerHTML"
+      aria-pressed="{{ 'true' if layer_dt else 'false' }}">
+      <span class="agenda-dot agenda-dot-dt" aria-hidden="true"></span>
+      <span>Datas Importantes ({{ layer_counts.dt }})</span>
+    </a>
+    <a
+      href="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ 0 if layer_house else 1 }}"
+      class="agenda-layer-pill {% if layer_house %}is-on-house{% endif %}"
+      hx-get="/agenda?tab=calendario&month={{ month }}&day={{ selected_day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ 0 if layer_house else 1 }}"
+      hx-target="#agenda-tab-panel"
+      hx-swap="innerHTML"
+      aria-pressed="{{ 'true' if layer_house else 'false' }}">
+      <span class="agenda-dot agenda-dot-house" aria-hidden="true"></span>
+      <span>Casa & Manutenção ({{ layer_counts.house }})</span>
+    </a>
+  </div>
+
+  <div class="calendar-layout">
+    <div class="calendar-frame" role="grid" aria-label="Calendário de {{ month_label }}" data-agenda-grid>
+      <div class="cal-weekdays" role="row">
+        {% for wd in weekdays %}
+        <div class="cal-weekday" role="columnheader">{{ wd }}</div>
+        {% endfor %}
+      </div>
+      <div class="cal-grid">
+        {% for week in weeks %}
+        <div class="cal-week" role="row">
+          {% for cell in week %}
+          <div role="gridcell">
+            {% if not cell.in_month %}
+            <div class="cal-cell is-outside" aria-hidden="true"></div>
+            {% else %}
+            <button
+              type="button"
+              class="cal-cell {% if cell.is_today %}is-today{% endif %} {% if cell.is_selected %}is-selected{% endif %}"
+              data-cal-day="{{ cell.day }}"
+              aria-label="{{ cell.aria_summary }}"
+              aria-pressed="{{ 'true' if cell.is_selected else 'false' }}"
+              onclick="selectCalendarCell(this)"
+              hx-get="/agenda/day-panel?month={{ month }}&day={{ cell.day }}&layer_fin={{ _lf }}&layer_ev={{ _le }}&layer_dt={{ _ld }}&layer_house={{ _lh }}"
+              hx-target="#agenda-day-panel"
+              hx-swap="outerHTML">
+              <div class="cal-day-top">
+                <span class="cal-day-num tabular">{{ cell.day }}</span>
+              </div>
+              {% if layer_fin and (cell.fin_income > 0 or cell.fin_expense > 0) %}
+              <div class="cal-chips">
+                {% if cell.fin_income > 0 %}
+                <span class="cal-chip cal-chip-income tabular money-mask">+{{ cell.fin_income|brl_compact }}</span>
+                {% endif %}
+                {% if cell.fin_expense > 0 %}
+                <span class="cal-chip cal-chip-expense tabular money-mask">-{{ cell.fin_expense|brl_compact }}</span>
+                {% endif %}
+              </div>
+              {% endif %}
+              {% if cell.has_any %}
+              <div class="agenda-cal-cell-dots" aria-hidden="true">
+                {% if layer_fin and cell.fin_income > 0 %}<span class="agenda-dot agenda-dot-fin"></span>{% endif %}
+                {% if layer_fin and cell.fin_expense > 0 %}<span class="agenda-dot" style="background:var(--red);"></span>{% endif %}
+                {% if layer_ev and cell.ev_count > 0 %}<span class="agenda-dot agenda-dot-ev"></span>{% endif %}
+                {% if layer_dt and cell.dt_count > 0 %}<span class="agenda-dot agenda-dot-dt"></span>{% endif %}
+                {% if layer_house and cell.house_count > 0 %}<span class="agenda-dot agenda-dot-house"></span>{% endif %}
+              </div>
+              {% endif %}
+            </button>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="side-stack">
+      {{ render_day_panel(_dp, month, _lf, _le, _ld, _lh, event_categories, settings, _lbl, event_errors, event_form) }}
+    </div>
+  </div>
+</section>
+{% endif %}

@@ -1,0 +1,378 @@
+{% from "macros/ui.html" import cherry_icon %}
+{% set _lbl = labels if labels is defined and labels is mapping else {} %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+{% set _couple = _lbl.get('couple_label', 'Casal') %}
+{% set _counts = tab_counts|default({'mercado': 0, 'precisamos': 0, 'despensa': 0}) %}
+
+<nav class="subtabs-bar" aria-label="Sub-abas de {{ _lbl.get('tab_compras', 'Compras') }}">
+  <a
+    href="/compras?tab=mercado"
+    hx-get="/compras/tab/mercado"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link"
+    style="min-height:44px;">
+    <span>{{ _lbl.get('sub_comp_mercado', 'Mercado') }}</span>
+    {% if _counts.mercado > 0 %}
+    <span class="status-pill is-muted tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.mercado }}</span>
+    {% endif %}
+  </a>
+  <a
+    href="/compras?tab=precisamos"
+    hx-get="/compras/tab/precisamos"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link is-active"
+    style="min-height:44px;"
+    aria-current="page">
+    <span>{{ _lbl.get('sub_comp_precisamos', 'Precisamos Comprar') }}</span>
+    {% if _counts.precisamos > 0 %}
+    <span class="status-pill is-rose tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.precisamos }}</span>
+    {% endif %}
+  </a>
+  <a
+    href="/compras?tab=despensa"
+    hx-get="/compras/tab/despensa"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    class="subtab-link"
+    style="min-height:44px;">
+    <span>{{ _lbl.get('sub_comp_despensa', 'Despensa & Medidas') }}</span>
+    {% if _counts.despensa > 0 %}
+    <span class="status-pill is-amber tabular" style="padding:0.06rem 0.44rem;font-size:0.72rem;">{{ _counts.despensa }}</span>
+    {% endif %}
+  </a>
+</nav>
+
+{% if inline_error %}
+<div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+  <span>{{ inline_error }}</span>
+  <button type="button" class="btn btn-sm btn-red-soft" onclick="this.parentElement.remove()" style="min-height:44px;">Fechar</button>
+</div>
+{% endif %}
+
+<section class="life-card" style="margin-bottom:1rem;" x-data="{ newUrgency: 'soon' }">
+  <div class="life-card-head">
+    <h2 class="life-card-title" style="display:flex;align-items:center;gap:0.45rem;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <path d="M16 10a4 4 0 0 1-8 0"></path>
+      </svg>
+      <span>Novo item em {{ _lbl.get('sub_comp_precisamos', 'Precisamos Comprar') }}</span>
+    </h2>
+    {% if estimated_total > 0 %}
+    <span class="status-pill is-rose tabular">
+      Total filtrado: <span class="money-mask">{{ estimated_total|brl }}</span>
+    </span>
+    {% endif %}
+  </div>
+
+  <form
+    hx-post="/compras/itens"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.55rem;align-items:end;">
+    <input type="hidden" name="group_filter" value="{{ group_filter }}">
+    <input type="hidden" name="owner_filter" value="{{ owner_filter }}">
+    <input type="hidden" name="urgency_filter" value="{{ urgency_filter }}">
+    <input type="hidden" name="show_closed" value="{{ '1' if show_closed else '' }}">
+
+    <div class="field">
+      <label class="field-label" for="shop-title">O que comprar</label>
+      <input id="shop-title" name="title" type="text" maxlength="80" required placeholder="Ex: Tênis corrida, liquidificador" class="field-input" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-group">Grupo</label>
+      <input id="shop-group" name="group_kind" type="text" list="shopping-groups-list" maxlength="40" value="{{ group_options[0] if group_options else 'Casa' }}" class="field-input" style="min-height:44px;">
+      <datalist id="shopping-groups-list">
+        {% for g in group_options %}
+        <option value="{{ g }}"></option>
+        {% endfor %}
+      </datalist>
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-owner">Para quem</label>
+      <select id="shop-owner" name="owner" class="field-input" style="min-height:44px;">
+        <option value="couple">{{ _couple }}</option>
+        <option value="p1">{{ _p1 }}</option>
+        <option value="p2">{{ _p2 }}</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-urgency">Urgência</label>
+      <select id="shop-urgency" name="urgency" x-model="newUrgency" class="field-input" style="min-height:44px;">
+        <option value="now">Agora</option>
+        <option value="soon" selected>Em breve</option>
+        <option value="whenever">Quando der</option>
+        <option value="cooling">Esfriando (esperar)</option>
+      </select>
+    </div>
+    <div class="field" x-show="newUrgency === 'cooling'" x-cloak>
+      <label class="field-label" for="shop-wait">Esperar (dias)</label>
+      <input id="shop-wait" name="wait_days" type="number" min="1" max="365" value="7" class="field-input tabular" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-price">Preço est. (R$)</label>
+      <input id="shop-price" name="estimated_price" type="text" inputmode="decimal" placeholder="Opcional" class="field-input tabular money-mask" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-spec">Tamanho / spec</label>
+      <input id="shop-spec" name="size_or_spec" type="text" maxlength="80" placeholder="Ex: 41, 110V, M" class="field-input" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-store">Loja / ref</label>
+      <input id="shop-store" name="store_or_ref" type="text" maxlength="120" placeholder="Loja ou marca" class="field-input" style="min-height:44px;">
+    </div>
+    <div class="field">
+      <label class="field-label" for="shop-notes">Obs.</label>
+      <input id="shop-notes" name="notes" type="text" maxlength="300" placeholder="Detalhes extras" class="field-input" style="min-height:44px;">
+    </div>
+    <div>
+      <button type="submit" class="btn btn-rose" style="width:100%;min-height:44px;">+ Adicionar</button>
+    </div>
+  </form>
+</section>
+
+<section class="life-card" style="margin-bottom:1rem;padding:0.75rem 1rem;">
+  <form
+    hx-get="/compras/tab/precisamos"
+    hx-target="#compras-content"
+    hx-swap="innerHTML"
+    hx-trigger="change"
+    style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0.5rem;align-items:end;">
+    <div class="field">
+      <label class="field-label" for="flt-group">Grupo</label>
+      <select id="flt-group" name="group" class="field-input" style="min-height:44px;">
+        <option value="">Todos os grupos</option>
+        {% for g in group_options %}
+        <option value="{{ g }}" {% if group_filter|lower == g|lower %}selected{% endif %}>{{ g }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="flt-owner">Para quem</label>
+      <select id="flt-owner" name="owner" class="field-input" style="min-height:44px;">
+        <option value="">Todos</option>
+        <option value="couple" {% if owner_filter == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+        <option value="p1" {% if owner_filter == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+        <option value="p2" {% if owner_filter == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="flt-urgency">Urgência</label>
+      <select id="flt-urgency" name="urgency" class="field-input" style="min-height:44px;">
+        <option value="">Todas ({{ urgency_counts.all }})</option>
+        <option value="now" {% if urgency_filter == 'now' %}selected{% endif %}>Agora ({{ urgency_counts.now }})</option>
+        <option value="soon" {% if urgency_filter == 'soon' %}selected{% endif %}>Em breve ({{ urgency_counts.soon }})</option>
+        <option value="whenever" {% if urgency_filter == 'whenever' %}selected{% endif %}>Quando der ({{ urgency_counts.whenever }})</option>
+        <option value="cooling" {% if urgency_filter == 'cooling' %}selected{% endif %}>Esfriando ({{ urgency_counts.cooling }})</option>
+      </select>
+    </div>
+    <label style="display:flex;align-items:center;gap:0.45rem;min-height:44px;font-size:0.84rem;font-weight:600;color:var(--ink);cursor:pointer;">
+      <input type="checkbox" name="show_closed" value="1" {% if show_closed %}checked{% endif %} style="width:18px;height:18px;">
+      <span>Ver comprados / desistidos</span>
+    </label>
+  </form>
+</section>
+
+{% if not items %}
+<section class="life-card" style="text-align:center;padding:2rem 1.25rem;align-items:center;">
+  {{ cherry_icon(34) }}
+  <h2 class="life-card-title">Nada pendente com esses filtros</h2>
+  <p class="text-muted" style="margin:0;font-size:0.9rem;">
+    Cadastre roupas, itens da casa ou desejos em pausa acima.
+  </p>
+</section>
+{% else %}
+<div class="shopping-grid">
+  {% for item in items %}
+  <article
+    class="{% if item.urgency == 'cooling' %}wish-card{% else %}shopping-card{% endif %}"
+    x-data="{ editing: false, editUrgency: '{{ item.urgency }}' }"
+    style="{% if item.status != 'pending' %}opacity:0.72;{% endif %}">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+      <div style="min-width:0;flex:1;">
+        <h3 style="margin:0;font-family:var(--font-display);font-size:1.12rem;line-height:1.2;color:var(--ink);overflow-wrap:anywhere;">
+          {{ item.title }}
+        </h3>
+        <div style="display:flex;flex-wrap:wrap;gap:0.3rem;margin-top:0.35rem;">
+          <span class="status-pill is-muted">{{ item.group_kind }}</span>
+          <span class="status-pill {% if item.owner == 'couple' %}is-rose{% else %}is-green{% endif %}">{{ item.owner_label }}</span>
+          {% if item.status == 'bought' %}
+            <span class="status-pill is-green">Comprado</span>
+          {% elif item.status == 'abandoned' %}
+            <span class="status-pill is-muted">Desistimos</span>
+          {% elif item.urgency == 'now' %}
+            <span class="status-pill is-red">Agora</span>
+          {% elif item.urgency == 'cooling' %}
+            <span class="status-pill is-amber">Esfriando</span>
+          {% elif item.urgency == 'soon' %}
+            <span class="status-pill is-rose">Em breve</span>
+          {% else %}
+            <span class="status-pill is-muted">Quando der</span>
+          {% endif %}
+        </div>
+      </div>
+      <div style="display:flex;gap:0.15rem;flex-shrink:0;">
+        <button
+          type="button"
+          class="btn-icon"
+          style="min-width:44px;min-height:44px;"
+          @click="editing = !editing"
+          :aria-expanded="editing ? 'true' : 'false'"
+          aria-label="Editar {{ item.title }}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="btn-icon"
+          style="min-width:44px;min-height:44px;color:var(--red-dark);"
+          hx-delete="/compras/itens/{{ item.id }}?group_filter={{ group_filter|urlencode }}&owner_filter={{ owner_filter|urlencode }}&urgency_filter={{ urgency_filter|urlencode }}&show_closed={{ '1' if show_closed else '' }}"
+          hx-params="none"
+          hx-target="#compras-content"
+          hx-swap="innerHTML"
+          hx-confirm="Excluir '{{ item.title }}'?"
+          aria-label="Excluir {{ item.title }}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    {% if item.estimated_price is not none or item.size_or_spec or item.store_or_ref %}
+    <div style="display:flex;flex-wrap:wrap;gap:0.45rem 0.85rem;font-size:0.86rem;color:var(--ink);">
+      {% if item.estimated_price is not none %}
+      <strong class="tabular money-mask" style="color:var(--green-dark);">{{ item.estimated_price|brl }}</strong>
+      {% endif %}
+      {% if item.hours_of_life %}
+      <span class="status-pill is-rose tabular" title="Equivalente em horas trabalhadas">{{ item.hours_of_life }} de vida</span>
+      {% endif %}
+      {% if item.size_or_spec %}
+      <span class="text-muted">Spec: {{ item.size_or_spec }}</span>
+      {% endif %}
+      {% if item.store_or_ref %}
+      <span class="text-muted">Ref: {{ item.store_or_ref }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if item.urgency == 'cooling' and item.status == 'pending' %}
+    <div style="padding:0.55rem 0.7rem;border-radius:var(--radius-sm);background:var(--amber-tint);border:1px solid var(--amber-border);color:var(--amber-dark);font-size:0.82rem;font-weight:600;">
+      {% if item.cooling_ready %}
+        Espera concluída{% if item.wait_until_br %} ({{ item.wait_until_br }}){% endif %}. Ainda faz sentido comprar?
+      {% elif item.cooling_days_left is not none %}
+        Faltam <span class="tabular">{{ item.cooling_days_left }}</span> dia(s) de pausa (até {{ item.wait_until_br }}).
+      {% else %}
+        Em pausa consciente antes de decidir.
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if item.notes %}
+    <p class="text-muted" style="margin:0;font-size:0.84rem;overflow-wrap:anywhere;">{{ item.notes }}</p>
+    {% endif %}
+
+    {% if item.status == 'pending' %}
+    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:auto;padding-top:0.35rem;border-top:1px solid var(--border);">
+      <button
+        type="button"
+        class="btn btn-green btn-sm"
+        style="min-height:44px;flex:1 1 auto;"
+        hx-get="/modal/entry/new?kind=expense&owner={{ item.owner }}&title={{ item.title|urlencode }}&amount={{ item.price_input|urlencode }}&from_shopping_id={{ item.id }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        Comprei! Virar gasto
+      </button>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="min-height:44px;"
+        hx-get="/modal/goal/new?title={{ item.title|urlencode }}&owner={{ item.owner }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        Virar objetivo
+      </button>
+      <form
+        hx-post="/compras/itens/{{ item.id }}/abandon"
+        hx-target="#compras-content"
+        hx-swap="innerHTML"
+        style="display:contents;">
+        <input type="hidden" name="group_filter" value="{{ group_filter }}">
+        <input type="hidden" name="owner_filter" value="{{ owner_filter }}">
+        <input type="hidden" name="urgency_filter" value="{{ urgency_filter }}">
+        <input type="hidden" name="show_closed" value="{{ '1' if show_closed else '' }}">
+        <button type="submit" class="btn btn-ghost btn-sm" style="min-height:44px;color:var(--ink-muted);">
+          Desistimos
+        </button>
+      </form>
+    </div>
+    {% else %}
+    <div style="display:flex;gap:0.4rem;margin-top:auto;padding-top:0.35rem;border-top:1px solid var(--border);">
+      <form
+        hx-post="/compras/itens/{{ item.id }}/reopen"
+        hx-target="#compras-content"
+        hx-swap="innerHTML"
+        style="display:contents;">
+        <input type="hidden" name="group_filter" value="{{ group_filter }}">
+        <input type="hidden" name="owner_filter" value="{{ owner_filter }}">
+        <input type="hidden" name="urgency_filter" value="{{ urgency_filter }}">
+        <input type="hidden" name="show_closed" value="{{ '1' if show_closed else '' }}">
+        <button type="submit" class="btn btn-outline btn-sm" style="min-height:44px;">Reabrir item</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <form
+      x-show="editing"
+      x-cloak
+      hx-post="/compras/itens/{{ item.id }}"
+      hx-target="#compras-content"
+      hx-swap="innerHTML"
+      style="display:flex;flex-direction:column;gap:0.45rem;padding:0.65rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+      <input type="hidden" name="group_filter" value="{{ group_filter }}">
+      <input type="hidden" name="owner_filter" value="{{ owner_filter }}">
+      <input type="hidden" name="urgency_filter" value="{{ urgency_filter }}">
+      <input type="hidden" name="show_closed" value="{{ '1' if show_closed else '' }}">
+      <input type="hidden" name="wait_until_date" value="{{ item.wait_until_date or '' }}">
+      <input name="title" type="text" maxlength="80" value="{{ item.title }}" required class="field-input" style="min-height:44px;" aria-label="Título">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;">
+        <input name="group_kind" type="text" list="shopping-groups-list" maxlength="40" value="{{ item.group_kind }}" class="field-input" style="min-height:44px;" aria-label="Grupo">
+        <select name="owner" class="field-input" style="min-height:44px;" aria-label="Para quem">
+          <option value="couple" {% if item.owner == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+          <option value="p1" {% if item.owner == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+          <option value="p2" {% if item.owner == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;">
+        <select name="urgency" x-model="editUrgency" class="field-input" style="min-height:44px;" aria-label="Urgência">
+          <option value="now" {% if item.urgency == 'now' %}selected{% endif %}>Agora</option>
+          <option value="soon" {% if item.urgency == 'soon' %}selected{% endif %}>Em breve</option>
+          <option value="whenever" {% if item.urgency == 'whenever' %}selected{% endif %}>Quando der</option>
+          <option value="cooling" {% if item.urgency == 'cooling' %}selected{% endif %}>Esfriando</option>
+        </select>
+        <input name="estimated_price" type="text" inputmode="decimal" value="{{ item.price_input }}" placeholder="R$" class="field-input tabular money-mask" style="min-height:44px;" aria-label="Preço estimado">
+      </div>
+      <div x-show="editUrgency === 'cooling'" x-cloak>
+        <input name="wait_days" type="number" min="1" max="365" placeholder="Alterar pausa (dias)" class="field-input tabular" style="min-height:44px;" aria-label="Dias de espera">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;">
+        <input name="size_or_spec" type="text" maxlength="80" value="{{ item.size_or_spec }}" placeholder="Tamanho/spec" class="field-input" style="min-height:44px;" aria-label="Tamanho ou especificação">
+        <input name="store_or_ref" type="text" maxlength="120" value="{{ item.store_or_ref }}" placeholder="Loja/ref" class="field-input" style="min-height:44px;" aria-label="Loja ou referência">
+      </div>
+      <input name="notes" type="text" maxlength="300" value="{{ item.notes }}" placeholder="Observação" class="field-input" style="min-height:44px;" aria-label="Observação">
+      <div style="display:flex;gap:0.4rem;">
+        <button type="submit" class="btn btn-rose btn-sm" style="flex:1;min-height:44px;">Salvar</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Cancelar</button>
+      </div>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}

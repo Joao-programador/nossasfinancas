@@ -1,0 +1,626 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _couple = _lbl.get('couple_label', 'Casal') %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+{% set _fd = form_data if form_data is defined else {} %}
+
+<style>
+  .menu-day-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.6rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    min-width: 132px;
+  }
+  .menu-day-card.is-today {
+    border-color: var(--rose);
+    background: var(--rose-tint);
+  }
+  .menu-slot-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.42rem 0.48rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    font-size: 0.78rem;
+    cursor: pointer;
+    text-align: left;
+    color: var(--ink);
+    min-height: 44px;
+  }
+  .menu-slot-box:hover {
+    border-color: var(--rose-border);
+    background: var(--surface);
+  }
+  .menu-slot-lbl {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+  .recipes-grid,
+  .media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 0.85rem;
+  }
+  .media-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    min-width: 0;
+  }
+  .cz-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0.6rem;
+  }
+  .cz-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .cz-field label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 639px) {
+    .recipes-grid,
+    .media-grid {
+      grid-template-columns: 1fr;
+    }
+    .cz-btn-touch,
+    .recipe-card .btn,
+    .recipe-card .btn-icon,
+    .media-card .btn,
+    .media-card .btn-icon {
+      min-height: 44px;
+    }
+    .recipe-card .btn-icon,
+    .media-card .btn-icon {
+      min-width: 44px;
+    }
+  }
+</style>
+
+{% if error_message %}
+<div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+  <span>{{ error_message }}</span>
+</div>
+{% endif %}
+{% if notice %}
+<div class="alert-card is-attention" role="status" style="margin-bottom:0.85rem;">
+  <span>{{ notice }}</span>
+</div>
+{% endif %}
+
+{% if show_kitchen %}
+{# CARDAPIO SEMANAL #}
+<section class="life-card" style="margin-bottom:1.15rem;" x-data="{ activeSlot: '', slotDay: 0, slotType: 'lunch', slotRecipe: '', slotCustom: '' }">
+  <div class="life-card-head">
+    <div>
+      <h2 class="life-card-title">Cardápio semanal</h2>
+      <span class="text-muted tabular" style="font-size:0.82rem;">Semana de {{ week_label }}</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+      <a
+        href="/planos?tab=cozinha&week={{ prev_week_date }}&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-get="/planos?tab=cozinha&week={{ prev_week_date }}&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="btn-icon cz-btn-touch"
+        aria-label="Semana anterior">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </a>
+      {% if not is_current_week %}
+      <a
+        href="/planos?tab=cozinha&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-get="/planos?tab=cozinha&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="btn btn-ghost btn-sm cz-btn-touch"
+        style="text-decoration:none;">
+        Hoje
+      </a>
+      {% endif %}
+      <a
+        href="/planos?tab=cozinha&week={{ next_week_date }}&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-get="/planos?tab=cozinha&week={{ next_week_date }}&meal_kind={{ filter_meal_kind|urlencode }}&media_kind={{ filter_media_kind|urlencode }}&media_status={{ filter_media_status|urlencode }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="btn-icon cz-btn-touch"
+        aria-label="Próxima semana">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </a>
+    </div>
+  </div>
+
+  <div class="menu-grid">
+    {% for wd in week_days %}
+    <div class="menu-day-card {% if wd.is_today %}is-today{% endif %}">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:0.25rem;">
+        <strong style="font-size:0.84rem;color:var(--ink);">{{ wd.short }}</strong>
+        <span class="text-muted tabular" style="font-size:0.74rem;">{{ wd.date_short }}</span>
+      </div>
+
+      {% set _lunch_label = (wd.lunch.recipe_title or wd.lunch.custom_meal) if wd.lunch else '' %}
+      <button
+        type="button"
+        class="menu-slot-box"
+        @click="activeSlot = '{{ wd.weekday_num }}-lunch'; slotDay = {{ wd.weekday_num }}; slotType = 'lunch'; slotRecipe = '{{ wd.lunch.recipe_id if wd.lunch and wd.lunch.recipe_id else '' }}'; slotCustom = '{{ (wd.lunch.custom_meal if wd.lunch else '')|replace("'", "\\'") }}'">
+        <span class="menu-slot-lbl">Almoço</span>
+        <span style="font-weight:{% if _lunch_label %}600{% else %}400{% endif %};color:{% if _lunch_label %}var(--ink){% else %}var(--ink-muted){% endif %};word-break:break-word;">
+          {{ _lunch_label or 'Escolher...' }}
+        </span>
+      </button>
+
+      {% set _dinner_label = (wd.dinner.recipe_title or wd.dinner.custom_meal) if wd.dinner else '' %}
+      <button
+        type="button"
+        class="menu-slot-box"
+        @click="activeSlot = '{{ wd.weekday_num }}-dinner'; slotDay = {{ wd.weekday_num }}; slotType = 'dinner'; slotRecipe = '{{ wd.dinner.recipe_id if wd.dinner and wd.dinner.recipe_id else '' }}'; slotCustom = '{{ (wd.dinner.custom_meal if wd.dinner else '')|replace("'", "\\'") }}'">
+        <span class="menu-slot-lbl">Jantar</span>
+        <span style="font-weight:{% if _dinner_label %}600{% else %}400{% endif %};color:{% if _dinner_label %}var(--ink){% else %}var(--ink-muted){% endif %};word-break:break-word;">
+          {{ _dinner_label or 'Escolher...' }}
+        </span>
+      </button>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div
+    x-show="activeSlot !== ''"
+    x-cloak
+    style="display:flex;flex-direction:column;gap:0.65rem;padding:0.8rem;border-radius:var(--radius-sm);border:1px dashed var(--rose-border);background:var(--surface-soft);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+      <strong style="font-size:0.88rem;color:var(--rose-dark);" x-text="(slotType === 'lunch' ? 'Almoço' : 'Jantar') + ' - ' + ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'][slotDay]"></strong>
+      <button type="button" class="btn btn-ghost btn-sm" @click="activeSlot = ''">Fechar</button>
+    </div>
+    <form
+      hx-post="/planos/cardapio"
+      hx-target="#plans-tab-body"
+      hx-swap="innerHTML"
+      style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:flex-end;">
+      <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+      <input type="hidden" name="weekday_num" :value="slotDay">
+      <input type="hidden" name="meal_slot" :value="slotType">
+      <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+      <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+      <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+      <div class="cz-field" style="flex:1 1 180px;">
+        <label>Receita do caderninho (opcional)</label>
+        <select name="recipe_id" x-model="slotRecipe" class="field-input">
+          <option value="">Sem receita vinculada</option>
+          {% for r in all_recipes %}
+          <option value="{{ r.id }}">{{ r.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cz-field" style="flex:1 1 180px;">
+        <label>Ou refeição livre</label>
+        <input type="text" name="custom_meal" x-model="slotCustom" maxlength="100" placeholder="Ex: Sopa de legumes ou Sobras" class="field-input">
+      </div>
+      <button type="submit" class="btn btn-rose btn-sm cz-btn-touch">Salvar</button>
+      <button
+        type="submit"
+        class="btn btn-ghost btn-sm cz-btn-touch"
+        hx-post="/planos/cardapio/limpar"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML">
+        Limpar
+      </button>
+    </form>
+  </div>
+</section>
+
+{# RECEITAS #}
+<section class="life-card" style="margin-bottom:1.15rem;" x-data="{ openNewRec: {{ 'true' if error_message and _fd.get('recipe_title') is not none else 'false' }} }">
+  <div class="life-card-head">
+    <div>
+      <h2 class="life-card-title">Receitas do casal</h2>
+      <span class="text-muted" style="font-size:0.82rem;">Use uma linha por ingrediente: <code>qtd | nome | corredor</code>.</span>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+      <form hx-get="/planos" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:inline-flex;">
+        <input type="hidden" name="tab" value="cozinha">
+        <input type="hidden" name="week" value="{{ week_start_date }}">
+        <input type="hidden" name="media_kind" value="{{ filter_media_kind }}">
+        <input type="hidden" name="media_status" value="{{ filter_media_status }}">
+        <select name="meal_kind" class="field-input" style="min-height:36px;font-size:0.82rem;" aria-label="Filtrar receitas por refeição" onchange="this.form.requestSubmit()">
+          <option value="">Todas as refeições</option>
+          {% for val, lbl in meal_kinds %}
+          <option value="{{ val }}" {% if filter_meal_kind == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <button type="button" class="btn btn-rose btn-sm cz-btn-touch" @click="openNewRec = !openNewRec">
+        + Receita
+      </button>
+    </div>
+  </div>
+
+  <form
+    x-show="openNewRec"
+    x-cloak
+    hx-post="/planos/receitas"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    style="display:flex;flex-direction:column;gap:0.65rem;padding:0.8rem;border-radius:var(--radius-sm);border:1px dashed var(--border-strong);background:var(--surface-soft);">
+    <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+    <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+    <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+    <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+    <div class="cz-form-grid">
+      <div class="cz-field" style="grid-column:span 2 / span 2;">
+        <label>Nome da receita</label>
+        <input type="text" name="title" required maxlength="100" value="{{ _fd.get('recipe_title', '') }}" placeholder="Ex: Risoto de cogumelos" class="field-input">
+      </div>
+      <div class="cz-field">
+        <label>Refeição</label>
+        <select name="meal_kind" class="field-input">
+          {% for val, lbl in meal_kinds %}
+          <option value="{{ val }}" {% if _fd.get('meal_kind', 'dinner') == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cz-field">
+        <label>Tempo (min)</label>
+        <input type="number" name="prep_minutes" min="1" max="1440" value="{{ _fd.get('prep_minutes', '30') }}" class="field-input tabular">
+      </div>
+      <div class="cz-field" style="grid-column:1 / -1;">
+        <label>Ingredientes (um por linha: qtd | nome | corredor, ou JSON)</label>
+        <textarea name="ingredients_raw" rows="4" class="field-input" placeholder="2 xic | Arroz arbóreo | Mercearia&#10;200g | Cogumelos | Hortifrúti&#10;1 un | Cebola | Hortifrúti">{{ _fd.get('ingredients_raw', '') }}</textarea>
+      </div>
+      <div class="cz-field" style="grid-column:1 / -1;">
+        <label>Modo de preparo</label>
+        <textarea name="instructions" rows="3" maxlength="2000" class="field-input" placeholder="Passo a passo resumido...">{{ _fd.get('instructions', '') }}</textarea>
+      </div>
+    </div>
+    <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.84rem;color:var(--ink);">
+      <input type="checkbox" name="is_favorite" value="1"> Marcar como favorita
+    </label>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <button type="submit" class="btn btn-rose btn-sm cz-btn-touch">Salvar receita</button>
+      <button type="button" class="btn btn-ghost btn-sm cz-btn-touch" @click="openNewRec = false">Cancelar</button>
+    </div>
+  </form>
+
+  {% if recipes %}
+  <div class="recipes-grid">
+    {% for r in recipes %}
+    <article class="recipe-card" x-data="{ editRec: false, showSteps: false }">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.45rem;">
+        <div style="min-width:0;">
+          <h3 style="margin:0;font-size:1rem;font-weight:700;color:var(--ink);">{{ r.title }}</h3>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.28rem;">
+            <span class="status-pill is-rose">{{ r.meal_kind_label }}</span>
+            <span class="status-pill is-muted tabular">{{ r.prep_minutes }} min</span>
+            {% if r.is_favorite %}
+            <span class="status-pill is-amber">Favorita</span>
+            {% endif %}
+          </div>
+        </div>
+        <div style="display:flex;gap:0.15rem;">
+          <form hx-post="/planos/receitas/{{ r.id }}/favorito" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:contents;">
+            <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+            <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+            <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+            <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+            <button type="submit" class="btn-icon" aria-label="Favoritar {{ r.title }}" title="Favoritar">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="{% if r.is_favorite %}var(--amber){% else %}none{% endif %}" stroke="{% if r.is_favorite %}var(--amber-dark){% else %}currentColor{% endif %}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+            </button>
+          </form>
+          <button type="button" class="btn-icon" @click="editRec = !editRec" aria-label="Editar {{ r.title }}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {% if r.ingredients %}
+      <ul style="margin:0;padding-left:1.1rem;font-size:0.82rem;color:var(--ink-muted);display:flex;flex-direction:column;gap:0.15rem;">
+        {% for ing in r.ingredients %}
+        <li><strong style="color:var(--ink);">{{ ing.qty }}</strong> {{ ing.name }} <span class="text-muted">({{ ing.aisle }})</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <span class="text-muted" style="font-size:0.82rem;">Sem ingredientes cadastrados.</span>
+      {% endif %}
+
+      {% if r.instructions %}
+      <div>
+        <button type="button" class="btn btn-ghost btn-sm" style="padding-left:0;" @click="showSteps = !showSteps">
+          <span x-text="showSteps ? 'Ocultar preparo' : 'Ver modo de preparo'"></span>
+        </button>
+        <p x-show="showSteps" x-cloak style="margin:0.3rem 0 0;font-size:0.83rem;color:var(--ink);white-space:pre-line;line-height:1.45;">{{ r.instructions }}</p>
+      </div>
+      {% endif %}
+
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:auto;padding-top:0.25rem;">
+        <form hx-post="/planos/receitas/{{ r.id }}/to-grocery" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:contents;">
+          <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+          <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+          <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+          <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+          <button type="submit" class="btn btn-green-soft btn-sm" {% if not r.ingredients %}disabled{% endif %}>
+            Mandar ingredientes para Mercado
+          </button>
+        </form>
+      </div>
+
+      <form
+        x-show="editRec"
+        x-cloak
+        hx-post="/planos/receitas/{{ r.id }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        style="display:flex;flex-direction:column;gap:0.5rem;padding-top:0.5rem;border-top:1px solid var(--border);">
+        <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+        <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+        <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+        <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+        <div class="cz-field">
+          <label>Nome</label>
+          <input type="text" name="title" value="{{ r.title }}" required maxlength="100" class="field-input">
+        </div>
+        <div class="cz-form-grid">
+          <div class="cz-field">
+            <label>Refeição</label>
+            <select name="meal_kind" class="field-input">
+              {% for val, lbl in meal_kinds %}
+              <option value="{{ val }}" {% if r.meal_kind == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="cz-field">
+            <label>Minutos</label>
+            <input type="number" name="prep_minutes" min="1" max="1440" value="{{ r.prep_minutes }}" class="field-input tabular">
+          </div>
+        </div>
+        <div class="cz-field">
+          <label>Ingredientes (qtd | nome | corredor)</label>
+          <textarea name="ingredients_raw" rows="4" class="field-input">{{ r.ingredients_text }}</textarea>
+        </div>
+        <div class="cz-field">
+          <label>Preparo</label>
+          <textarea name="instructions" rows="2" maxlength="2000" class="field-input">{{ r.instructions }}</textarea>
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.82rem;">
+          <input type="checkbox" name="is_favorite" value="1" {% if r.is_favorite %}checked{% endif %}> Favorita
+        </label>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-rose btn-sm">Salvar</button>
+          <button
+            type="button"
+            class="btn btn-red-soft btn-sm"
+            hx-delete="/planos/receitas/{{ r.id }}?week_start_date={{ week_start_date|urlencode }}&filter_meal_kind={{ filter_meal_kind|urlencode }}&filter_media_kind={{ filter_media_kind|urlencode }}&filter_media_status={{ filter_media_status|urlencode }}"
+            hx-params="none"
+            hx-target="#plans-tab-body"
+            hx-swap="innerHTML"
+            hx-confirm="Excluir receita '{{ r.title }}'?">
+            Excluir
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="editRec = false">Fechar</button>
+        </div>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted" style="margin:0;font-size:0.9rem;">Nenhuma receita cadastrada ainda. Clique em "+ Receita" para começar.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ESTANTE A DOIS (SEMPRE VISIVEL) #}
+<section class="life-card" x-data="{ openNewMedia: false }">
+  <div class="life-card-head">
+    <div>
+      <h2 class="life-card-title">Estante a dois</h2>
+      <span class="text-muted" style="font-size:0.82rem;">Lista de sugestões com categorias personalizáveis nas configurações.</span>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+      <form hx-get="/planos" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:inline-flex;gap:0.4rem;flex-wrap:wrap;">
+        <input type="hidden" name="tab" value="cozinha">
+        <input type="hidden" name="week" value="{{ week_start_date }}">
+        <input type="hidden" name="meal_kind" value="{{ filter_meal_kind }}">
+        <select name="media_kind" class="field-input" style="min-height:36px;font-size:0.82rem;" aria-label="Filtrar estante por tipo" onchange="this.form.requestSubmit()">
+          <option value="">Todos os tipos</option>
+          {% for mk in media_kinds %}
+          <option value="{{ mk }}" {% if filter_media_kind == mk %}selected{% endif %}>{{ mk }}</option>
+          {% endfor %}
+        </select>
+        <select name="media_status" class="field-input" style="min-height:36px;font-size:0.82rem;" aria-label="Filtrar estante por status" onchange="this.form.requestSubmit()">
+          <option value="">Todos os status</option>
+          {% for val, lbl in media_statuses %}
+          <option value="{{ val }}" {% if filter_media_status == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <button type="button" class="btn btn-rose btn-sm cz-btn-touch" @click="openNewMedia = !openNewMedia">
+        + Item
+      </button>
+    </div>
+  </div>
+
+  <form
+    x-show="openNewMedia"
+    x-cloak
+    hx-post="/planos/estante"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    style="display:flex;flex-direction:column;gap:0.65rem;padding:0.8rem;border-radius:var(--radius-sm);border:1px dashed var(--border-strong);background:var(--surface-soft);">
+    <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+    <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+    <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+    <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+    <div class="cz-form-grid">
+      <div class="cz-field" style="grid-column:span 2 / span 2;">
+        <label>Título</label>
+        <input type="text" name="title" required maxlength="120" placeholder="Ex: Nome do filme, série, livro ou lugar" class="field-input">
+      </div>
+      <div class="cz-field">
+        <label>Tipo</label>
+        <select name="kind" class="field-input">
+          {% for mk in media_kinds %}
+          <option value="{{ mk }}">{{ mk }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cz-field">
+        <label>Indicado por</label>
+        <select name="suggested_by" class="field-input">
+          <option value="couple">{{ _couple }}</option>
+          <option value="p1">{{ _p1 }}</option>
+          <option value="p2">{{ _p2 }}</option>
+        </select>
+      </div>
+      <div class="cz-field">
+        <label>Status</label>
+        <select name="status" class="field-input">
+          {% for val, lbl in media_statuses %}
+          <option value="{{ val }}">{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="cz-field" style="grid-column:1 / -1;">
+        <label>Nota ou comentário</label>
+        <input type="text" name="rating_note" maxlength="400" placeholder="Opcional: onde ver, nota, quem recomendou..." class="field-input">
+      </div>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <button type="submit" class="btn btn-rose btn-sm cz-btn-touch">Adicionar à estante</button>
+      <button type="button" class="btn btn-ghost btn-sm cz-btn-touch" @click="openNewMedia = false">Cancelar</button>
+    </div>
+  </form>
+
+  {% if media_items %}
+  <div class="media-grid">
+    {% for m in media_items %}
+    <article class="media-card" x-data="{ editMedia: false }">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.45rem;">
+        <div style="min-width:0;">
+          <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">{{ m.title }}</h3>
+          <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.28rem;">
+            <span class="status-pill is-rose">{{ m.kind }}</span>
+            <span class="status-pill {% if m.status == 'done' %}is-green{% elif m.status == 'doing' %}is-amber{% else %}is-muted{% endif %}">{{ m.status_label }}</span>
+            <span class="status-pill is-muted">{{ m.suggested_by_label }}</span>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" @click="editMedia = !editMedia" aria-label="Editar {{ m.title }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+          </svg>
+        </button>
+      </div>
+
+      {% if m.rating_note %}
+      <p class="text-muted" style="margin:0;font-size:0.84rem;line-height:1.4;">{{ m.rating_note }}</p>
+      {% endif %}
+
+      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:auto;padding-top:0.2rem;">
+        {% for val, lbl in media_statuses %}
+        {% if m.status != val %}
+        <form hx-post="/planos/estante/{{ m.id }}/status" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:contents;">
+          <input type="hidden" name="status" value="{{ val }}">
+          <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+          <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+          <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+          <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+          <button type="submit" class="btn btn-outline btn-sm">{{ lbl }}</button>
+        </form>
+        {% endif %}
+        {% endfor %}
+      </div>
+
+      <form
+        x-show="editMedia"
+        x-cloak
+        hx-post="/planos/estante/{{ m.id }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        style="display:flex;flex-direction:column;gap:0.5rem;padding-top:0.5rem;border-top:1px solid var(--border);">
+        <input type="hidden" name="week_start_date" value="{{ week_start_date }}">
+        <input type="hidden" name="filter_meal_kind" value="{{ filter_meal_kind }}">
+        <input type="hidden" name="filter_media_kind" value="{{ filter_media_kind }}">
+        <input type="hidden" name="filter_media_status" value="{{ filter_media_status }}">
+        <div class="cz-field">
+          <label>Título</label>
+          <input type="text" name="title" value="{{ m.title }}" required maxlength="120" class="field-input">
+        </div>
+        <div class="cz-form-grid">
+          <div class="cz-field">
+            <label>Tipo</label>
+            <select name="kind" class="field-input">
+              {% for mk in media_kinds %}
+              <option value="{{ mk }}" {% if m.kind == mk %}selected{% endif %}>{{ mk }}</option>
+              {% endfor %}
+              {% if m.kind not in media_kinds %}
+              <option value="{{ m.kind }}" selected>{{ m.kind }}</option>
+              {% endif %}
+            </select>
+          </div>
+          <div class="cz-field">
+            <label>Indicado por</label>
+            <select name="suggested_by" class="field-input">
+              <option value="couple" {% if m.suggested_by == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+              <option value="p1" {% if m.suggested_by == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+              <option value="p2" {% if m.suggested_by == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+            </select>
+          </div>
+          <div class="cz-field">
+            <label>Status</label>
+            <select name="status" class="field-input">
+              {% for val, lbl in media_statuses %}
+              <option value="{{ val }}" {% if m.status == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="cz-field">
+          <label>Nota</label>
+          <input type="text" name="rating_note" value="{{ m.rating_note }}" maxlength="400" class="field-input">
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-rose btn-sm">Salvar</button>
+          <button
+            type="button"
+            class="btn btn-red-soft btn-sm"
+            hx-delete="/planos/estante/{{ m.id }}?week_start_date={{ week_start_date|urlencode }}&filter_meal_kind={{ filter_meal_kind|urlencode }}&filter_media_kind={{ filter_media_kind|urlencode }}&filter_media_status={{ filter_media_status|urlencode }}"
+            hx-params="none"
+            hx-target="#plans-tab-body"
+            hx-swap="innerHTML"
+            hx-confirm="Remover '{{ m.title }}' da estante?">
+            Excluir
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="editMedia = false">Fechar</button>
+        </div>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted" style="margin:0;font-size:0.9rem;">A estante ainda está vazia. Adicione um filme, livro, restaurante ou outra ideia.</p>
+  {% endif %}
+</section>

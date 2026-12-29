@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _tab_title = _lbl.get('tab_planos', 'Planos') %}
+{% set _sub_passeios = _lbl.get('sub_plan_passeios', 'Passeios & Dates') %}
+{% set _sub_viagens = _lbl.get('sub_plan_viagens', 'Viagens & Projetos') %}
+{% set _sub_cozinha = _lbl.get('sub_plan_cozinha', 'Cozinha & Cultura') %}
+
+{% include "partials/app_header.html" %}
+
+<main id="canvas" class="page-shell" style="padding-top:1.1rem;padding-bottom:5.5rem;">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.8rem;">
+    <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+      {{ cherry_icon(26, sway=true) }}
+      <div>
+        <h1 style="margin:0;font-family:var(--font-display);font-size:clamp(1.55rem,2.6vw,2rem);line-height:1.1;color:var(--ink);">
+          {{ _tab_title }}
+        </h1>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.86rem;">
+          Ideias leves, viagens, cardápio da semana e tudo que vocês querem viver juntos.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <nav class="subtabs-bar" aria-label="Seções de {{ _tab_title }}" id="plans-subtabs">
+    <a
+      href="/planos?tab=passeios"
+      class="subtab-link {% if plans_tab == 'passeios' %}is-active{% endif %}"
+      {% if plans_tab == 'passeios' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+        <circle cx="12" cy="10" r="3"></circle>
+      </svg>
+      <span>{{ _sub_passeios }}</span>
+    </a>
+    <a
+      href="/planos?tab=viagens"
+      class="subtab-link {% if plans_tab == 'viagens' %}is-active{% endif %}"
+      {% if plans_tab == 'viagens' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+      </svg>
+      <span>{{ _sub_viagens }}</span>
+    </a>
+    <a
+      href="/planos?tab=cozinha"
+      class="subtab-link {% if plans_tab == 'cozinha' %}is-active{% endif %}"
+      {% if plans_tab == 'cozinha' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </svg>
+      <span>{{ _sub_cozinha }}</span>
+    </a>
+  </nav>
+
+  <div id="plans-tab-body" hx-indicator="#global-indicator">
+    {% if plans_tab == 'viagens' %}
+      {% include "plans/tab_viagens.html" %}
+    {% elif plans_tab == 'cozinha' %}
+      {% include "plans/tab_cozinha_cultura.html" %}
+    {% else %}
+      {% include "plans/tab_passeios.html" %}
+    {% endif %}
+  </div>
+</main>
+
+{% include "partials/mobile_bar.html" %}
+{% endblock %}

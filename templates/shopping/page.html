@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+{% include "partials/app_header.html" %}
+
+<main id="canvas" class="page-shell" style="padding-top:0.85rem;padding-bottom:5.5rem;">
+  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.65rem;">
+    <h1 class="brand-title" style="margin:0;font-family:var(--font-display);font-size:clamp(1.4rem,2.4vw,1.9rem);color:var(--ink);">
+      {{ (labels or {}).get('tab_compras', 'Compras') }}
+    </h1>
+    <span class="text-muted" style="font-size:0.84rem;">
+      {{ settings.partner1_name }} e {{ settings.partner2_name }}
+    </span>
+  </div>
+
+  <div id="compras-content" hx-indicator="#global-indicator">
+    {% include active_tab_template %}
+  </div>
+</main>
+
+{% include "partials/mobile_bar.html" %}
+{% endblock %}

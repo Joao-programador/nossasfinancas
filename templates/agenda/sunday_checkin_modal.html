@@ -1,0 +1,224 @@
+{% from "macros/ui.html" import cherry_icon %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+<div x-data="{ step: {{ 4 if error else 1 }}, total: 4 }" style="display:flex;flex-direction:column;">
+  <div class="dialog-head">
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+      {{ cherry_icon(22) }}
+      <div>
+        <h2 id="dialog-title" class="dialog-title">Check-in de Domingo</h2>
+        <span class="text-muted tabular" style="font-size:0.74rem;">Semana {{ today_label }} a {{ end_7_label }}</span>
+      </div>
+    </div>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar check-in">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  <div class="dialog-body" style="display:flex;flex-direction:column;gap:0.9rem;">
+    <div style="display:flex;align-items:center;justify-content:center;gap:0.45rem;" role="tablist" aria-label="Passos do check-in">
+      {% for i, title in [(1, 'Agenda e contas'), (2, 'Casa'), (3, 'Mercado'), (4, 'Foco')] %}
+      <button
+        type="button"
+        role="tab"
+        class="btn btn-sm"
+        :class="step === {{ i }} ? 'btn-rose' : 'btn-ghost'"
+        @click="step = {{ i }}"
+        :aria-selected="step === {{ i }} ? 'true' : 'false'"
+        style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.75rem;">
+        {{ i }}
+      </button>
+      {% endfor %}
+    </div>
+
+    {# PASSO 1: PROXIMOS 7 DIAS #}
+    <div x-show="step === 1" style="display:flex;flex-direction:column;gap:0.65rem;">
+      <div>
+        <h3 class="life-card-title" style="font-size:1.15rem;">1. Próximos 7 dias</h3>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.84rem;">Um olhar calmo sobre compromissos, datas e contas chegando.</p>
+      </div>
+
+      {% if upcoming_dates %}
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        <span class="alert-group-title" style="margin:0;">Datas importantes</span>
+        {% for d in upcoming_dates %}
+        <div class="timeline-date-row" style="border-left:3px solid var(--rose);">
+          <span><strong>{{ d.title }}</strong>{% if d.age_note %} ({{ d.age_note }}){% endif %}</span>
+          <span class="status-pill is-rose tabular">{{ d.countdown_label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if upcoming_events %}
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        <span class="alert-group-title" style="margin:0;">Compromissos</span>
+        {% for ev in upcoming_events %}
+        <div class="timeline-date-row">
+          <span><strong>{{ ev.title }}</strong>{% if ev.event_time %} · <span class="tabular">{{ ev.event_time }}</span>{% endif %}</span>
+          <span class="text-muted tabular" style="font-size:0.78rem;">{{ ev.date_label[:5] }} · {{ ev.owner_label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if upcoming_bills %}
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        <span class="alert-group-title" style="margin:0;">Contas pendentes</span>
+        {% for b in upcoming_bills %}
+        <div class="timeline-date-row">
+          <span><strong>{{ b.title }}</strong> <span class="text-muted tabular" style="font-size:0.76rem;">({{ b.date_label }})</span></span>
+          <span class="tabular money-mask text-red" style="font-weight:700;">{{ b.amount|brl }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if not upcoming_dates and not upcoming_events and not upcoming_bills %}
+      <div class="empty-zone">
+        <strong>Semana leve!</strong>
+        <span>Nenhuma conta, data ou compromisso marcado para os próximos 7 dias.</span>
+      </div>
+      {% endif %}
+    </div>
+
+    {# PASSO 2: TAREFAS E MANUTENCOES #}
+    <div x-show="step === 2" x-cloak style="display:flex;flex-direction:column;gap:0.65rem;">
+      <div>
+        <h3 class="life-card-title" style="font-size:1.15rem;">2. Tarefas da semana</h3>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.84rem;">Combinem quem assume cada coisinha da casa com leveza.</p>
+      </div>
+      {% if week_house_items %}
+      <div style="display:flex;flex-direction:column;gap:0.35rem;">
+        {% for h in week_house_items %}
+        <div class="timeline-date-row" style="border-left:3px solid var(--amber);">
+          <div style="min-width:0;">
+            <strong>{{ h.title }}</strong>
+            <div class="text-muted" style="font-size:0.76rem;">{{ h.source_label }} · {{ h.room }} · {{ h.owner_label }}</div>
+          </div>
+          <span class="text-muted tabular" style="font-size:0.78rem;white-space:nowrap;">{{ h.date_label[:5] }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-zone">
+        <strong>Casa tranquila nesta semana</strong>
+        <span>Nenhuma tarefa ou preventiva agendada nos próximos 7 dias.</span>
+      </div>
+      {% endif %}
+      <div style="display:flex;justify-content:flex-end;">
+        <a href="/casa?tab=tarefas" class="btn btn-ghost btn-sm" style="text-decoration:none;">Abrir folha Casa</a>
+      </div>
+    </div>
+
+    {# PASSO 3: MERCADO E CARDAPIO #}
+    <div x-show="step === 3" x-cloak style="display:flex;flex-direction:column;gap:0.65rem;">
+      <div>
+        <h3 class="life-card-title" style="font-size:1.15rem;">3. Mercado & cardápio</h3>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.84rem;">
+          {{ grocery_preview.pending_count }} item(ns) na lista de mercado.
+        </p>
+      </div>
+
+      {% if grocery_preview['items'] %}
+      <div style="display:flex;flex-direction:column;gap:0.3rem;">
+        <span class="alert-group-title" style="margin:0;">Faltando comprar</span>
+        <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+          {% for g in grocery_preview['items'] %}
+          <span class="status-pill is-muted">{{ g.name }}{% if g.quantity_label %} ({{ g.quantity_label }}){% endif %}</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if menu_preview %}
+      <div style="display:flex;flex-direction:column;gap:0.3rem;">
+        <span class="alert-group-title" style="margin:0;">Cardápio planejado</span>
+        {% for mp in menu_preview %}
+        <div class="timeline-date-row">
+          <span><strong>{{ mp.weekday }}</strong> · {{ mp.slot }}</span>
+          <span class="text-muted" style="font-size:0.82rem;">{{ mp.meal }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if not grocery_preview['items'] and not menu_preview %}
+      <div class="empty-zone">
+        <strong>Lista e cardápio em aberto</strong>
+        <span>Se quiserem, planejem as refeições da semana antes de ir ao mercado.</span>
+      </div>
+      {% endif %}
+
+      <div style="display:flex;gap:0.45rem;justify-content:flex-end;flex-wrap:wrap;">
+        <a href="/compras?tab=mercado" class="btn btn-ghost btn-sm" style="text-decoration:none;">Abrir Mercado</a>
+        <a href="/planos?tab=cozinha" class="btn btn-ghost btn-sm" style="text-decoration:none;">Abrir Cardápio</a>
+      </div>
+    </div>
+
+    {# PASSO 4: ESCOLHER 1 LEMBRETE / FOCO DA SEMANA #}
+    <div x-show="step === 4" x-cloak style="display:flex;flex-direction:column;gap:0.65rem;">
+      <div>
+        <h3 class="life-card-title" style="font-size:1.15rem;">4. Um foco para a semana</h3>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.84rem;">Escolha uma única prioridade ou lembrança carinhosa. Ela vai direto para a Geladeira de Hoje.</p>
+      </div>
+
+      {% if pinned_reminders %}
+      <div style="display:flex;flex-direction:column;gap:0.3rem;">
+        <span class="alert-group-title" style="margin:0;">Já fixados na Geladeira</span>
+        {% for pr in pinned_reminders %}
+        <div class="timeline-date-row" style="border-left:3px solid var(--rose);background:var(--rose-tint);">
+          <span>{{ pr.text }}</span>
+          <span class="text-muted" style="font-size:0.75rem;">{{ pr.owner_label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form
+        id="sunday-focus-form"
+        hx-post="/agenda/lembretes"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML"
+        style="display:flex;flex-direction:column;gap:0.6rem;"
+        novalidate>
+        <input type="hidden" name="from_checkin" value="1">
+        <input type="hidden" name="is_pinned" value="1">
+        <input type="hidden" name="priority" value="high">
+        <div class="field">
+          <label class="field-label" for="sc-focus-text">Foco ou lembrete da semana</label>
+          <input
+            id="sc-focus-text"
+            name="text"
+            type="text"
+            maxlength="200"
+            required
+            value="{{ focus_text }}"
+            placeholder="Ex: Cozinhar juntos na quinta, revisar seguros"
+            class="field-input {% if error %}has-error{% endif %}">
+          {% if error %}<p class="field-error">{{ error }}</p>{% endif %}
+        </div>
+        <div class="field">
+          <label class="field-label" for="sc-focus-owner">Quem acompanha</label>
+          <select id="sc-focus-owner" name="owner" class="field-input">
+            <option value="couple" {% if focus_owner == 'couple' %}selected{% endif %}>{{ _lbl.get('couple_label', 'Casal') }}</option>
+            <option value="p1" {% if focus_owner == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+            <option value="p2" {% if focus_owner == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+          </select>
+        </div>
+      </form>
+    </div>
+
+    <div class="dialog-actions" style="justify-content:space-between;margin-top:0.25rem;">
+      <button type="button" class="btn btn-ghost" @click="if (step > 1) step--; else closeAppDialog()">
+        <span x-text="step > 1 ? 'Anterior' : 'Fechar'"></span>
+      </button>
+      <div style="display:flex;gap:0.45rem;">
+        <button type="button" class="btn btn-rose" x-show="step < total" @click="step++">Próximo</button>
+        <button type="submit" form="sunday-focus-form" class="btn btn-green" x-show="step === total" x-cloak>Fixar foco em Hoje</button>
+      </div>
+    </div>
+  </div>
+</div>

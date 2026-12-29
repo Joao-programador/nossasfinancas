@@ -1,0 +1,769 @@
+{% extends "base.html" %}
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _mods = enabled_modules if enabled_modules is defined and enabled_modules is mapping else {} %}
+{% set _mod_financas = _mods.get('financas', true) %}
+{% set _mod_compras = _mods.get('compras', true) %}
+{% set _mod_casa = _mods.get('casa', true) %}
+{% set _mod_agenda = _mods.get('agenda', true) %}
+{% set _p1 = settings.partner1_name|default('Você', true) %}
+{% set _p2 = settings.partner2_name|default('Parceiro(a)', true) %}
+{% set _show_week_card = _mod_financas or _mod_agenda or _mod_casa %}
+{% set _show_pulse_card = _mod_compras or _mod_casa or _mod_financas %}
+
+{% include "partials/app_header.html" %}
+
+<style>
+  .today-shell {
+    position: relative;
+    z-index: 1;
+    padding-top: 1.15rem;
+    padding-bottom: 2.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+
+  .today-hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.25rem 0.1rem 0.4rem;
+  }
+
+  .today-hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .today-date-kicker {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--rose-dark);
+    letter-spacing: 0.01em;
+  }
+
+  .today-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.12;
+  }
+
+  .today-subtitle {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+
+  .today-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .today-grid {
+    align-items: stretch;
+  }
+
+  .today-card-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--rose-dark);
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 0.2rem 0.35rem;
+    border-radius: var(--radius-sm);
+  }
+  .today-card-link:hover {
+    background: var(--rose-tint);
+  }
+  .today-card-link:focus-visible {
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+  }
+
+  .today-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .today-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 46px;
+    padding: 0.5rem 0.68rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    text-decoration: none;
+    color: var(--ink);
+    min-width: 0;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  a.today-row:hover {
+    border-color: var(--rose-border);
+    background: var(--surface);
+  }
+  a.today-row:focus-visible {
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+  }
+
+  .today-row-main {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .today-day-chip {
+    flex: 0 0 auto;
+    min-width: 68px;
+    text-align: center;
+    padding: 0.22rem 0.45rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .today-day-chip.is-today {
+    background: var(--rose-tint);
+    border-color: var(--rose-border);
+    color: var(--rose-dark);
+  }
+  .today-day-chip.is-overdue {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+    color: var(--red-dark);
+  }
+
+  .today-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+  }
+
+  .today-row-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .today-row-meta {
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .today-row-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    flex: 0 0 auto;
+  }
+
+  .today-row-amount {
+    font-size: 0.84rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .today-empty {
+    margin: 0;
+    padding: 0.9rem 0.85rem;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--border-strong);
+    background: var(--surface-soft);
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+    text-align: center;
+    line-height: 1.45;
+  }
+
+  .today-fridge-form {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .today-fridge-form .field-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 40px;
+    font-size: 0.86rem;
+  }
+
+  .today-note-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.58rem 0.72rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--rose);
+    background: var(--surface-soft);
+    min-width: 0;
+  }
+  .today-note-row.is-high {
+    border-color: var(--amber-border);
+    border-left-color: var(--amber);
+    background: var(--amber-tint);
+  }
+  .today-note-text {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--ink);
+    line-height: 1.38;
+    word-break: break-word;
+  }
+  .today-note-meta {
+    margin-top: 0.2rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+  }
+
+  .today-balance-box {
+    margin-top: auto;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .today-balance-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+  .today-balance-bar-p1 {
+    height: 100%;
+    background: var(--green);
+    transition: width 220ms ease;
+  }
+  .today-balance-bar-p2 {
+    height: 100%;
+    background: var(--rose);
+    transition: width 220ms ease;
+  }
+  .today-balance-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: var(--ink);
+  }
+  .today-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 0.28rem;
+    vertical-align: middle;
+  }
+  .today-dot.is-p1 { background: var(--green); }
+  .today-dot.is-p2 { background: var(--rose); }
+
+  .today-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 0.5rem;
+  }
+  .today-stat-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+    padding: 0.62rem 0.7rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    text-decoration: none;
+    color: var(--ink);
+    min-width: 0;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .today-stat-link:hover {
+    border-color: var(--rose-border);
+    background: var(--surface);
+  }
+  .today-stat-link.is-alert {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+    color: var(--red-dark);
+  }
+  .today-stat-num {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .today-stat-label {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .today-stat-link.is-alert .today-stat-label {
+    color: var(--red-dark);
+  }
+
+  .today-pulse-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border);
+  }
+  .today-pulse-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .today-pulse-title {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .today-pulse-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  .today-pulse-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.5rem 0.62rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    min-width: 0;
+  }
+  .today-pulse-metric-label {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+  .today-pulse-metric-val {
+    font-size: 0.94rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .today-settlement-line {
+    margin: 0;
+    padding: 0.48rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--rose-border);
+    background: var(--rose-tint);
+    color: var(--rose-dark);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .today-pulse-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.15rem;
+  }
+
+  @media (max-width: 639px) {
+    .today-shell {
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    .today-hero-actions {
+      width: 100%;
+    }
+    .today-hero-actions .btn {
+      flex: 1 1 auto;
+      min-height: 44px;
+      justify-content: center;
+    }
+    .today-row,
+    .today-card-link,
+    .today-stat-link,
+    .today-fridge-form .field-input,
+    .today-fridge-form .btn,
+    .today-pulse-actions .btn {
+      min-height: 44px;
+    }
+    .today-fridge-form {
+      flex-wrap: wrap;
+    }
+    .today-fridge-form .field-input {
+      flex: 1 1 170px;
+    }
+    .today-fridge-form .btn {
+      flex: 0 0 auto;
+    }
+    .today-pulse-actions .btn {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .today-pulse-grid {
+      grid-template-columns: 1fr;
+    }
+    .today-row {
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .today-row-side {
+      flex-direction: row;
+      align-items: center;
+      margin-left: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .today-row,
+    .today-stat-link,
+    .today-balance-bar-p1,
+    .today-balance-bar-p2 {
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+
+<main id="canvas" class="page-shell today-shell">
+  <section class="today-hero" aria-labelledby="today-heading">
+    <div class="today-hero-copy">
+      <p class="today-date-kicker">{{ today_date_label }}</p>
+      <h1 id="today-heading" class="today-title">{{ greeting }}, {{ _p1 }} e {{ _p2 }}</h1>
+      <p class="today-subtitle">{{ _lbl.get('app_subtitle', 'a gente organiza juntinho, um mês de cada vez') }}</p>
+    </div>
+    <div class="today-hero-actions">
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        hx-get="/modal/sunday-checkin"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+          <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+          <line x1="6" y1="2" x2="6" y2="4"></line>
+          <line x1="10" y1="2" x2="10" y2="4"></line>
+          <line x1="14" y1="2" x2="14" y2="4"></line>
+        </svg>
+        <span>Check-in de Domingo</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn-rose btn-sm"
+        hx-get="/modal/quick-add?month={{ month }}"
+        hx-target="#dialog-content"
+        hx-swap="innerHTML">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Capturar</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="life-grid-2 today-grid" aria-label="Resumo de {{ _lbl.get('tab_today', 'Hoje') }}">
+    {% if _show_week_card %}
+    <article class="life-card" aria-labelledby="today-week-title">
+      <div class="life-card-head">
+        <h2 id="today-week-title" class="life-card-title">{{ _lbl.get('sec_week', 'Próximos 7 dias') }}</h2>
+        {% if _mod_agenda %}
+        <a href="/agenda?month={{ month }}" class="today-card-link">Ver agenda</a>
+        {% elif _mod_financas %}
+        <a href="/financas?month={{ month }}" class="today-card-link">Ver finanças</a>
+        {% elif _mod_casa %}
+        <a href="/casa" class="today-card-link">Ver casa</a>
+        {% endif %}
+      </div>
+      <div class="life-card-body">
+        {% if week_items %}
+        <ul class="today-list">
+          {% for item in week_items %}
+          <li>
+            <a href="{{ item.url }}" class="today-row">
+              <div class="today-row-main">
+                <span class="today-day-chip tabular {% if item.is_today %}is-today{% endif %}">{{ item.date_label }}</span>
+                <div class="today-row-text">
+                  <span class="today-row-title">{{ item.title }}</span>
+                  <span class="today-row-meta">{{ item.meta }}</span>
+                </div>
+              </div>
+              <div class="today-row-side">
+                {% if item.amount is not none %}
+                <span class="today-row-amount money-mask tabular {% if item.tone == 'green' %}text-green{% elif item.tone == 'red' %}text-red{% elif item.tone == 'amber' %}text-amber{% else %}text-rose{% endif %}">
+                  {{ item.amount_prefix }}{{ item.amount|brl }}
+                </span>
+                {% endif %}
+                <span class="status-pill is-{{ item.tone }}">{{ item.badge }}</span>
+              </div>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% if week_extra_count > 0 %}
+        <p class="today-row-meta" style="margin:0.15rem 0 0;text-align:right;">
+          + {{ week_extra_count }} {{ 'item nos' if week_extra_count == 1 else 'itens nos' }} próximos dias
+        </p>
+        {% endif %}
+        {% else %}
+        <p class="today-empty">Semana tranquila por aqui. Nenhum compromisso ou conta pendente nos próximos 7 dias.</p>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+
+    {% block fridge_card %}
+    {% set _fc_lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+    {% set _fc_mods = enabled_modules if enabled_modules is defined and enabled_modules is mapping else {} %}
+    {% if _fc_mods.get('agenda', true) %}
+    <article id="fridge-card" class="life-card" aria-labelledby="today-fridge-title">
+      <div class="life-card-head">
+        <h2 id="today-fridge-title" class="life-card-title">{{ _fc_lbl.get('sec_fridge', 'Mural da Geladeira') }}</h2>
+        <a href="/agenda?tab=lembretes" class="today-card-link">Ver mural</a>
+      </div>
+      <div class="life-card-body">
+        <form
+          hx-post="/agenda/lembretes?from=today&amp;pinned=1"
+          hx-target="#fridge-card"
+          hx-swap="outerHTML"
+          hx-on::after-request="if(event.detail.successful) this.reset();"
+          class="today-fridge-form">
+          <input type="hidden" name="is_pinned" value="1">
+          <input type="hidden" name="owner" value="couple">
+          <label for="fridge-quick-input" class="sr-only">Novo bilhete para o mural</label>
+          <input
+            id="fridge-quick-input"
+            type="text"
+            name="text"
+            maxlength="200"
+            required
+            placeholder="Deixar um recado na geladeira..."
+            class="field-input">
+          <button type="submit" class="btn btn-rose btn-sm">Afixar</button>
+        </form>
+
+        {% if fridge_items %}
+        <ul class="today-list">
+          {% for note in fridge_items %}
+          <li class="today-note-row {% if note.is_high %}is-high{% endif %}">
+            <div style="min-width:0;flex:1 1 auto;">
+              <p class="today-note-text">{{ note.text }}</p>
+              <div class="today-note-meta">
+                <span>{{ note.owner_label }}</span>
+                {% if note.due_label %}
+                <span class="{% if note.is_overdue %}text-red{% endif %}">· {{ note.due_label }}</span>
+                {% endif %}
+              </div>
+            </div>
+            {% if note.is_high %}
+            <span class="status-pill is-amber">Prioridade</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="today-empty">Nenhum recado afixado por enquanto. Escreva um bilhete rápido acima.</p>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+    {% endblock %}
+
+    {% if _mod_casa %}
+    <article class="life-card" aria-labelledby="today-tasks-title">
+      <div class="life-card-head">
+        <h2 id="today-tasks-title" class="life-card-title">Tarefas da semana</h2>
+        <a href="/casa" class="today-card-link">Ver casa</a>
+      </div>
+      <div class="life-card-body" style="flex:1 1 auto;">
+        {% if tasks_items %}
+        <ul class="today-list">
+          {% for task in tasks_items %}
+          <li>
+            <a href="/casa" class="today-row">
+              <div class="today-row-main">
+                <span class="today-day-chip tabular {% if task.is_overdue %}is-overdue{% elif task.is_today %}is-today{% endif %}">
+                  {{ task.due_label }}
+                </span>
+                <div class="today-row-text">
+                  <span class="today-row-title">{{ task.title }}</span>
+                  <span class="today-row-meta">{{ task.room }} · {{ task.assignee_label }}</span>
+                </div>
+              </div>
+              <div class="today-row-side">
+                <span class="status-pill is-muted tabular">{{ task.effort_minutes }} min</span>
+              </div>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="today-empty">Nenhuma tarefa ativa cadastrada. Tudo leve e sob controle.</p>
+        {% endif %}
+
+        <div class="today-balance-box">
+          <div class="today-balance-head">
+            <span>Equilíbrio nos últimos 7 dias</span>
+            <span class="tabular">{{ tasks_balance.total_minutes }} min feitos</span>
+          </div>
+          <div class="task-balance-bar" role="img" aria-label="Equilíbrio de tarefas entre {{ _p1 }} ({{ tasks_balance.p1_minutes }} minutos) e {{ _p2 }} ({{ tasks_balance.p2_minutes }} minutos)">
+            {% if tasks_balance.has_logs and (tasks_balance.p1_minutes > 0 or tasks_balance.p2_minutes > 0) %}
+            <div class="today-balance-bar-p1" style="width:{{ tasks_balance.p1_pct }}%;"></div>
+            <div class="today-balance-bar-p2" style="width:{{ tasks_balance.p2_pct }}%;"></div>
+            {% endif %}
+          </div>
+          <div class="today-balance-legend tabular">
+            <span><span class="today-dot is-p1" aria-hidden="true"></span>{{ _p1 }}: {{ tasks_balance.p1_minutes }} min</span>
+            <span><span class="today-dot is-p2" aria-hidden="true"></span>{{ _p2 }}: {{ tasks_balance.p2_minutes }} min</span>
+            {% if tasks_balance.couple_minutes > 0 %}
+            <span class="text-muted">Juntos: {{ tasks_balance.couple_minutes }} min</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+    {% endif %}
+
+    {% if _show_pulse_card %}
+    <article class="life-card" aria-labelledby="today-pulse-title">
+      <div class="life-card-head">
+        <h2 id="today-pulse-title" class="life-card-title">Compras, Casa &amp; Mês</h2>
+        {% if _mod_compras %}
+        <a href="/compras" class="today-card-link">Ver compras</a>
+        {% elif _mod_financas %}
+        <a href="/financas?month={{ month }}" class="today-card-link">Ver finanças</a>
+        {% endif %}
+      </div>
+      <div class="life-card-body">
+        {% if _mod_compras or _mod_casa %}
+        <div class="today-summary-strip">
+          {% if _mod_compras %}
+          <a href="/compras" class="today-stat-link">
+            <span class="today-stat-num tabular">{{ shopping_summary.grocery_pending_count }}</span>
+            <span class="today-stat-label">No mercado</span>
+          </a>
+          <a href="/compras?tab=precisamos" class="today-stat-link">
+            <span class="today-stat-num tabular">{{ shopping_summary.shopping_now_count }}</span>
+            <span class="today-stat-label">Comprar agora</span>
+          </a>
+          {% endif %}
+          {% if _mod_casa %}
+          <a href="/casa?tab=consertos" class="today-stat-link {% if shopping_summary.repairs_urgent_count > 0 %}is-alert{% endif %}">
+            <span class="today-stat-num tabular">{{ shopping_summary.repairs_urgent_count }}</span>
+            <span class="today-stat-label">Consertos urgentes</span>
+          </a>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if finance_pulse.enabled %}
+        <div class="today-pulse-box">
+          <div class="today-pulse-head">
+            <h3 class="today-pulse-title">Pulso de {{ month_label }}</h3>
+            {% if finance_pulse.pending_count > 0 %}
+            <span class="status-pill is-amber tabular">{{ finance_pulse.pending_count }} {{ 'pendente' if finance_pulse.pending_count == 1 else 'pendentes' }}</span>
+            {% else %}
+            <span class="status-pill is-green">Tudo em dia</span>
+            {% endif %}
+          </div>
+
+          <div class="today-pulse-grid">
+            <div class="today-pulse-metric">
+              <span class="today-pulse-metric-label">Entradas</span>
+              <span class="today-pulse-metric-val money-mask tabular text-green">{{ finance_pulse.total_income|brl }}</span>
+            </div>
+            <div class="today-pulse-metric">
+              <span class="today-pulse-metric-label">Gastos</span>
+              <span class="today-pulse-metric-val money-mask tabular text-red">{{ finance_pulse.total_expenses|brl }}</span>
+            </div>
+            <div class="today-pulse-metric">
+              <span class="today-pulse-metric-label">Objetivos</span>
+              <span class="today-pulse-metric-val money-mask tabular text-rose">{{ finance_pulse.goals_monthly_total|brl }}</span>
+            </div>
+            <div class="today-pulse-metric">
+              <span class="today-pulse-metric-label">Livre após objetivos</span>
+              <span class="today-pulse-metric-val money-mask tabular {% if finance_pulse.free_after_goals >= 0 %}text-green{% else %}text-red{% endif %}">{{ finance_pulse.free_after_goals|brl }}</span>
+            </div>
+          </div>
+
+          {% if finance_pulse.settlement_text %}
+          <p class="today-settlement-line tabular">
+            Acerto rápido: {{ finance_pulse.settlement_from }} paga <span class="money-mask tabular">{{ finance_pulse.settlement_amount|brl }}</span> para {{ finance_pulse.settlement_to }}
+          </p>
+          {% endif %}
+
+          <div class="today-pulse-actions">
+            <a href="/financas?month={{ month }}" class="btn btn-rose btn-sm">Ir para Finanças</a>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              hx-get="/modal/close-month?month={{ month }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              Fechar mês
+            </button>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+  </section>
+
+  <footer class="app-footer" style="margin-top:0.5rem;">
+    <span>{{ _lbl.get('app_title', 'Nosso Caderninho') }} · {{ _lbl.get('couple_label', 'Casal') }}: {{ _p1 }} e {{ _p2 }}</span>
+  </footer>
+</main>
+
+{% include "partials/mobile_bar.html" %}
+{% endblock %}

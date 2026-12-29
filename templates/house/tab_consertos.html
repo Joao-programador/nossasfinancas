@@ -1,0 +1,562 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _sum = repairs_summary %}
+
+<div class="house-tab-wrap" style="display:flex;flex-direction:column;gap:1.1rem;">
+  {% if error_msg %}
+  <div class="error-banner" role="alert">
+    <span>{{ error_msg }}</span>
+  </div>
+  {% endif %}
+
+  <!-- Resumo compacto -->
+  <section class="patrimonio-kpis" aria-label="Resumo de consertos e manutenções">
+    <div class="life-card" style="padding:0.85rem 1rem;gap:0.2rem;">
+      <span class="text-muted" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;">Consertos abertos</span>
+      <strong class="tabular" style="font-size:1.35rem;color:var(--ink);">{{ _sum.open_count }}</strong>
+    </div>
+    <div class="life-card" style="padding:0.85rem 1rem;gap:0.2rem;">
+      <span class="text-muted" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;">Previsto (abertos)</span>
+      <strong class="tabular money-mask" style="font-size:1.35rem;color:var(--rose-dark);">{{ _sum.total_estimated_cost|brl }}</strong>
+    </div>
+    <div class="life-card" style="padding:0.85rem 1rem;gap:0.2rem;">
+      <span class="text-muted" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;">Realizado (concluídos)</span>
+      <strong class="tabular money-mask" style="font-size:1.35rem;color:var(--green-dark);">{{ _sum.total_actual_cost|brl }}</strong>
+    </div>
+    <div class="life-card" style="padding:0.85rem 1rem;gap:0.2rem;">
+      <span class="text-muted" style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;">Preventivas</span>
+      <strong class="tabular" style="font-size:1.05rem;color:var(--ink);">
+        {% if _sum.overdue_plans > 0 %}
+          <span class="text-red">{{ _sum.overdue_plans }} vencida(s)</span>
+        {% elif _sum.soon_plans > 0 %}
+          <span>{{ _sum.soon_plans }} em breve</span>
+        {% else %}
+          <span class="text-green">Tudo em dia</span>
+        {% endif %}
+      </strong>
+    </div>
+  </section>
+
+  <!-- Consertos da casa -->
+  <section class="life-card" x-data="{ showNewRepair: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Consertos</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Acompanhe reparos, orçamentos e lance o gasto direto nas finanças do mês quando concluir.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-rose btn-sm"
+        style="min-height:44px;"
+        @click="showNewRepair = !showNewRepair"
+        :aria-expanded="showNewRepair ? 'true' : 'false'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span x-text="showNewRepair ? 'Fechar' : 'Novo conserto'">Novo conserto</span>
+      </button>
+    </div>
+
+    <!-- Filtros -->
+    <form
+      hx-get="/casa"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      hx-push-url="true"
+      style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:0.55rem;padding:0.65rem 0.75rem;border-radius:var(--radius-sm);background:var(--surface-soft);border:1px solid var(--border);">
+      <input type="hidden" name="tab" value="consertos">
+      <div class="field" style="flex:1 1 140px;">
+        <label class="field-label" for="filter-repair-status">Status</label>
+        <select id="filter-repair-status" name="status" class="field-input" style="min-height:44px;" onchange="this.form.requestSubmit()">
+          <option value="">Todos</option>
+          {% for skey, slbl, _ in repair_status_options %}
+          <option value="{{ skey }}" {% if filter_status == skey %}selected{% endif %}>{{ slbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field" style="flex:1 1 140px;">
+        <label class="field-label" for="filter-repair-room">Cômodo</label>
+        <select id="filter-repair-room" name="room" class="field-input" style="min-height:44px;" onchange="this.form.requestSubmit()">
+          <option value="">Todos</option>
+          {% for r in rooms %}
+          <option value="{{ r }}" {% if filter_room == r %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if filter_status or filter_room %}
+      <a href="/casa?tab=consertos" class="btn btn-ghost btn-sm" style="min-height:44px;">Limpar</a>
+      {% endif %}
+    </form>
+
+    <!-- Novo conserto -->
+    <form
+      x-show="showNewRepair"
+      x-cloak
+      hx-post="/casa/consertos"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--rose-border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <input type="hidden" name="filter_status" value="{{ filter_status }}">
+      <input type="hidden" name="filter_room" value="{{ filter_room }}">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-rep-title">O que precisa consertar</label>
+          <input id="new-rep-title" name="title" type="text" maxlength="80" required class="field-input" placeholder="Ex: Vazamento na pia da cozinha">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-rep-room">Cômodo</label>
+          <select id="new-rep-room" name="room" class="field-input">
+            {% for r in rooms %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-rep-urgency">Urgência</label>
+          <select id="new-rep-urgency" name="urgency" class="field-input">
+            {% for ukey, ulbl, _ in urgency_options %}
+            <option value="{{ ukey }}" {% if ukey == 'month' %}selected{% endif %}>{{ ulbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-rep-status">Status</label>
+          <select id="new-rep-status" name="status" class="field-input">
+            {% for skey, slbl, _ in repair_status_options %}
+            <option value="{{ skey }}" {% if skey == 'open' %}selected{% endif %}>{{ slbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-rep-provider">Prestador</label>
+          <select id="new-rep-provider" name="provider_id" class="field-input">
+            <option value="">Nenhum ainda</option>
+            {% for p in providers %}
+            <option value="{{ p.id }}">{{ p.name }} ({{ p.specialty }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-rep-est">Estimativa (R$)</label>
+          <input id="new-rep-est" name="estimated_cost" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-rep-act">Custo real (R$)</label>
+          <input id="new-rep-act" name="actual_cost" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-rep-date">Data agendada</label>
+          <input id="new-rep-date" name="scheduled_date" type="date" class="field-input tabular">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="new-rep-notes">Observações</label>
+        <input id="new-rep-notes" name="notes" type="text" maxlength="300" class="field-input" placeholder="Detalhes, orçamento recebido ou peças necessárias">
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewRepair = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Salvar conserto</button>
+      </div>
+    </form>
+
+    {% if repairs %}
+    <div style="display:flex;flex-direction:column;gap:0.65rem;">
+      {% for r in repairs %}
+      <article class="repair-card" x-data="{ editing: false, confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1 1 220px;">
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <strong style="font-size:0.96rem;color:var(--ink);">{{ r.title }}</strong>
+              <span class="status-pill {{ r.urgency_cls }}">{{ r.urgency_label }}</span>
+              <span class="status-pill {{ r.status_cls }}">{{ r.status_label }}</span>
+              <span class="status-pill is-muted">{{ r.room }}</span>
+            </div>
+            <div class="text-muted tabular" style="font-size:0.82rem;margin-top:0.28rem;display:flex;flex-wrap:wrap;gap:0.35rem 0.85rem;">
+              {% if r.estimated_cost is not none %}
+              <span>Estimado: <strong class="money-mask" style="color:var(--ink);">{{ r.estimated_cost|brl }}</strong></span>
+              {% endif %}
+              {% if r.actual_cost is not none %}
+              <span>Real: <strong class="money-mask text-green">{{ r.actual_cost|brl }}</strong></span>
+              {% endif %}
+              {% if r.scheduled_date_br %}
+              <span>Agendado: {{ r.scheduled_date_br }}</span>
+              {% endif %}
+              {% if r.provider_name %}
+              <span>
+                Prestador: <strong style="color:var(--ink);">{{ r.provider_name }}</strong>
+                {% if r.provider_tel_href %}
+                (<a href="{{ r.provider_tel_href }}" style="color:var(--rose-dark);text-decoration:underline;">Ligar</a>)
+                {% endif %}
+              </span>
+              {% endif %}
+            </div>
+            {% if r.notes %}
+            <p class="text-muted" style="margin:0.28rem 0 0;font-size:0.8rem;">{{ r.notes }}</p>
+            {% endif %}
+          </div>
+
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <form hx-post="/casa/consertos/{{ r.id }}/status" hx-target="#house-tab-panel" hx-swap="innerHTML">
+              <input type="hidden" name="filter_status" value="{{ filter_status }}">
+              <input type="hidden" name="filter_room" value="{{ filter_room }}">
+              <select
+                name="status"
+                aria-label="Status de {{ r.title }}"
+                class="field-input"
+                style="min-height:44px;font-size:0.82rem;width:auto;padding:0.25rem 0.5rem;"
+                onchange="this.form.requestSubmit()">
+                {% for skey, slbl, _ in repair_status_options %}
+                <option value="{{ skey }}" {% if r.status == skey %}selected{% endif %}>{{ slbl }}</option>
+                {% endfor %}
+              </select>
+            </form>
+
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              style="min-height:44px;"
+              hx-get="{{ r.launch_expense_url }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Lançar gasto</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn-icon"
+              style="min-width:44px;min-height:44px;"
+              @click="editing = !editing; confirmDel = false"
+              aria-label="Editar {{ r.title }}"
+              title="Editar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <form
+          x-show="editing"
+          x-cloak
+          hx-post="/casa/consertos/{{ r.id }}"
+          hx-target="#house-tab-panel"
+          hx-swap="innerHTML"
+          style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+          <input type="hidden" name="filter_status" value="{{ filter_status }}">
+          <input type="hidden" name="filter_room" value="{{ filter_room }}">
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Conserto</label>
+              <input name="title" type="text" maxlength="80" required value="{{ r.title }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Cômodo</label>
+              <select name="room" class="field-input">
+                {% for rm in rooms %}
+                <option value="{{ rm }}" {% if r.room == rm %}selected{% endif %}>{{ rm }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Urgência</label>
+              <select name="urgency" class="field-input">
+                {% for ukey, ulbl, _ in urgency_options %}
+                <option value="{{ ukey }}" {% if r.urgency == ukey %}selected{% endif %}>{{ ulbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">Status</label>
+              <select name="status" class="field-input">
+                {% for skey, slbl, _ in repair_status_options %}
+                <option value="{{ skey }}" {% if r.status == skey %}selected{% endif %}>{{ slbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">Prestador</label>
+              <select name="provider_id" class="field-input">
+                <option value="">Nenhum</option>
+                {% for p in providers %}
+                <option value="{{ p.id }}" {% if r.provider_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Estimativa (R$)</label>
+              <input name="estimated_cost" type="text" inputmode="decimal" value="{{ r.estimated_cost_input }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Custo real (R$)</label>
+              <input name="actual_cost" type="text" inputmode="decimal" value="{{ r.actual_cost_input }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Data agendada</label>
+              <input name="scheduled_date" type="date" value="{{ r.scheduled_date or '' }}" class="field-input tabular">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Observações</label>
+            <input name="notes" type="text" maxlength="300" value="{{ r.notes }}" class="field-input">
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+              <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="min-height:44px;background:var(--red);color:#fff;"
+                  hx-delete="/casa/consertos/{{ r.id }}?status={{ filter_status|urlencode }}&room={{ filter_room|urlencode }}"
+                  hx-params="none"
+                  hx-target="#house-tab-panel"
+                  hx-swap="innerHTML">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+              </span>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhum conserto nessa visão</strong>
+      <span>Que ótimo! Quando algo precisar de ajuste, anote aqui para não esquecer.</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Manutencoes preventivas -->
+  <section class="life-card" x-data="{ showNewPlan: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Manutenção preventiva</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Troca de filtro, limpeza do ar-condicionado, dedetização e revisões periódicas.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="min-height:44px;"
+        @click="showNewPlan = !showNewPlan">
+        <span x-text="showNewPlan ? 'Fechar' : 'Nova preventiva'">Nova preventiva</span>
+      </button>
+    </div>
+
+    <form
+      x-show="showNewPlan"
+      x-cloak
+      hx-post="/casa/manutencoes"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <input type="hidden" name="filter_status" value="{{ filter_status }}">
+      <input type="hidden" name="filter_room" value="{{ filter_room }}">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-mp-title">Manutenção</label>
+          <input id="new-mp-title" name="title" type="text" maxlength="80" required class="field-input" placeholder="Ex: Limpeza do ar-condicionado">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-mp-room">Cômodo</label>
+          <select id="new-mp-room" name="room" class="field-input">
+            {% for r in rooms %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-mp-interval">A cada (meses)</label>
+          <input id="new-mp-interval" name="interval_months" type="number" min="1" max="60" value="6" class="field-input tabular">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-mp-last">Última vez</label>
+          <input id="new-mp-last" name="last_done_date" type="date" class="field-input tabular">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-mp-next">Próxima data</label>
+          <input id="new-mp-next" name="next_due_date" type="date" class="field-input tabular">
+        </div>
+      </div>
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-mp-cost">Estimativa (R$)</label>
+          <input id="new-mp-cost" name="estimated_cost" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-mp-prov">Prestador</label>
+          <select id="new-mp-prov" name="provider_id" class="field-input">
+            <option value="">Nenhum</option>
+            {% for p in providers %}
+            <option value="{{ p.id }}">{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-mp-notes">Observações</label>
+        <input id="new-mp-notes" name="notes" type="text" maxlength="300" class="field-input" placeholder="Ex: Modelo do filtro ou recomendação">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewPlan = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Salvar preventiva</button>
+      </div>
+    </form>
+
+    {% if maintenance_plans %}
+    <div class="life-grid-2">
+      {% for mp in maintenance_plans %}
+      <article class="repair-card" x-data="{ editing: false, confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;color:var(--ink);">{{ mp.title }}</strong>
+              <span class="status-pill {{ mp.indicator_cls }} tabular">{{ mp.indicator_label }}</span>
+            </div>
+            <div class="text-muted tabular" style="font-size:0.8rem;margin-top:0.25rem;display:flex;flex-wrap:wrap;gap:0.35rem 0.7rem;">
+              <span>{{ mp.room }}</span>
+              <span>A cada {{ mp.interval_months }} mês(es)</span>
+              {% if mp.next_due_date_br %}<span>Próxima: {{ mp.next_due_date_br }}</span>{% endif %}
+              {% if mp.last_done_date_br %}<span>Última: {{ mp.last_done_date_br }}</span>{% endif %}
+              {% if mp.estimated_cost is not none %}<span class="money-mask">{{ mp.estimated_cost|brl }}</span>{% endif %}
+              {% if mp.provider_name %}<span>{{ mp.provider_name }}</span>{% endif %}
+            </div>
+            {% if mp.notes %}
+            <p class="text-muted" style="margin:0.22rem 0 0;font-size:0.8rem;">{{ mp.notes }}</p>
+            {% endif %}
+          </div>
+          <div style="display:flex;align-items:center;gap:0.35rem;">
+            <form hx-post="/casa/manutencoes/{{ mp.id }}/done" hx-target="#house-tab-panel" hx-swap="innerHTML">
+              <input type="hidden" name="filter_status" value="{{ filter_status }}">
+              <input type="hidden" name="filter_room" value="{{ filter_room }}">
+              <button type="submit" class="btn btn-green btn-sm" style="min-height:44px;">Feita hoje</button>
+            </form>
+            <button
+              type="button"
+              class="btn-icon"
+              style="min-width:44px;min-height:44px;"
+              @click="editing = !editing; confirmDel = false"
+              aria-label="Editar {{ mp.title }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <form
+          x-show="editing"
+          x-cloak
+          hx-post="/casa/manutencoes/{{ mp.id }}"
+          hx-target="#house-tab-panel"
+          hx-swap="innerHTML"
+          style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+          <input type="hidden" name="filter_status" value="{{ filter_status }}">
+          <input type="hidden" name="filter_room" value="{{ filter_room }}">
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Título</label>
+              <input name="title" type="text" maxlength="80" required value="{{ mp.title }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Cômodo</label>
+              <select name="room" class="field-input">
+                {% for rm in rooms %}
+                <option value="{{ rm }}" {% if mp.room == rm %}selected{% endif %}>{{ rm }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Intervalo (meses)</label>
+              <input name="interval_months" type="number" min="1" max="60" value="{{ mp.interval_months }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Última vez</label>
+              <input name="last_done_date" type="date" value="{{ mp.last_done_date or '' }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Próxima data</label>
+              <input name="next_due_date" type="date" value="{{ mp.next_due_date or '' }}" class="field-input tabular">
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Estimativa (R$)</label>
+              <input name="estimated_cost" type="text" inputmode="decimal" value="{{ mp.estimated_cost_input }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Prestador</label>
+              <select name="provider_id" class="field-input">
+                <option value="">Nenhum</option>
+                {% for p in providers %}
+                <option value="{{ p.id }}" {% if mp.provider_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Observações</label>
+            <input name="notes" type="text" maxlength="300" value="{{ mp.notes }}" class="field-input">
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+              <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="min-height:44px;background:var(--red);color:#fff;"
+                  hx-delete="/casa/manutencoes/{{ mp.id }}?status={{ filter_status|urlencode }}&room={{ filter_room|urlencode }}"
+                  hx-params="none"
+                  hx-target="#house-tab-panel"
+                  hx-swap="innerHTML">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+              </span>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhuma manutenção preventiva cadastrada</strong>
+      <span>Adicione cuidados recorrentes para receber o lembrete antes de vencer.</span>
+    </div>
+    {% endif %}
+  </section>
+</div>

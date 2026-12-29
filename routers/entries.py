@@ -213,6 +213,8 @@ def modal_new_entry(
             "default_paid_by": "",
             "month_actual_amount": "",
             "month_paid_by": "",
+            "from_shopping_id": from_shopping_id,
+            "from_repair_id": from_repair_id,
         },
         "errors": {},
     }

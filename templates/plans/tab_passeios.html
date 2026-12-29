@@ -1,0 +1,536 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _sub_passeios = _lbl.get('sub_plan_passeios', 'Passeios & Dates') %}
+{% set _fd = form_data if form_data is defined else {} %}
+
+<style>
+  .plans-toolbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    margin-bottom: 1rem;
+  }
+  .plans-filter-group {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .plans-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    min-width: 0;
+  }
+  .plans-field label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .plans-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.65rem;
+  }
+  .plans-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 0.85rem;
+  }
+  .plans-inline-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--border-strong);
+    background: var(--surface-soft);
+    margin-top: 0.35rem;
+  }
+  .plans-diary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--green-border);
+    background: var(--surface);
+    border-left: 4px solid var(--green);
+    min-width: 0;
+  }
+  @media (max-width: 639px) {
+    .plans-cards-grid {
+      grid-template-columns: 1fr;
+    }
+    .plans-toolbar .btn,
+    .plans-toolbar .field-input,
+    .date-idea-card .btn,
+    .date-idea-card .btn-icon,
+    .plans-diary-card .btn {
+      min-height: 44px;
+    }
+    .date-idea-card .btn-icon {
+      min-width: 44px;
+    }
+  }
+</style>
+
+{% if error_message %}
+<div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+  <span>{{ error_message }}</span>
+</div>
+{% endif %}
+{% if notice %}
+<div class="alert-card is-attention" role="status" style="margin-bottom:0.85rem;">
+  <span>{{ notice }}</span>
+</div>
+{% endif %}
+
+<div class="plans-toolbar">
+  <form
+    method="get"
+    action="/planos"
+    hx-get="/planos"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    class="plans-filter-group">
+    <input type="hidden" name="tab" value="passeios">
+    <div class="plans-field">
+      <label for="filter-cost-tier">Faixa de custo</label>
+      <select
+        id="filter-cost-tier"
+        name="cost_tier"
+        class="field-input"
+        style="min-height:38px;min-width:140px;"
+        onchange="this.form.requestSubmit()">
+        <option value="">Todos os custos</option>
+        {% for val, lbl in cost_tiers %}
+        <option value="{{ val }}" {% if filter_cost_tier == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="plans-field">
+      <label for="filter-weather">Clima</label>
+      <select
+        id="filter-weather"
+        name="weather"
+        class="field-input"
+        style="min-height:38px;min-width:140px;"
+        onchange="this.form.requestSubmit()">
+        <option value="">Qualquer clima</option>
+        {% for val, lbl in weathers %}
+        <option value="{{ val }}" {% if filter_weather == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if filter_cost_tier or filter_weather %}
+    <a
+      href="/planos?tab=passeios"
+      hx-get="/planos?tab=passeios"
+      hx-target="#plans-tab-body"
+      hx-swap="innerHTML"
+      class="btn btn-ghost btn-sm"
+      style="text-decoration:none;">
+      Limpar filtros
+    </a>
+    {% endif %}
+  </form>
+
+  <form
+    hx-post="/planos/passeios/sortear"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    style="display:flex;align-items:center;gap:0.5rem;">
+    <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+    <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+    <button type="submit" class="btn btn-rose">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="16 3 21 3 21 8"></polyline>
+        <line x1="4" y1="20" x2="21" y2="3"></line>
+        <polyline points="21 16 21 21 16 21"></polyline>
+        <line x1="15" y1="15" x2="21" y2="21"></line>
+        <line x1="4" y1="4" x2="9" y2="9"></line>
+      </svg>
+      <span>Sortear um passeio</span>
+    </button>
+  </form>
+</div>
+
+{% if drawn_idea %}
+<section class="drawn-card" aria-label="Passeio sorteado" style="margin-bottom:1.1rem;" x-data="{ schedDrawn: false }">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+    <div>
+      <span style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--rose-dark);">
+        Sugestão sorteada agora
+      </span>
+      <h2 style="margin:0.15rem 0 0;font-family:var(--font-display);font-size:1.55rem;line-height:1.15;color:var(--ink);">
+        {{ drawn_idea.title }}
+      </h2>
+    </div>
+    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+      <span class="status-pill is-rose">{{ drawn_idea.cost_label }}</span>
+      <span class="status-pill is-muted">{{ drawn_idea.weather_label }}</span>
+      <span class="status-pill is-muted">{{ drawn_idea.duration_label }}</span>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:0.8rem;flex-wrap:wrap;font-size:0.88rem;color:var(--ink-muted);">
+    {% if drawn_idea.neighborhood %}<span>Bairro/Local: <strong style="color:var(--ink);">{{ drawn_idea.neighborhood }}</strong></span>{% endif %}
+    {% if drawn_idea.estimated_cost is not none %}
+    <span>Estimado: <strong class="tabular money-mask" style="color:var(--ink);">{{ drawn_idea.estimated_cost|brl }}</strong></span>
+    {% endif %}
+  </div>
+  {% if drawn_idea.memory_note %}
+  <p style="margin:0;font-size:0.9rem;color:var(--ink);">{{ drawn_idea.memory_note }}</p>
+  {% endif %}
+
+  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+    <button type="button" class="btn btn-rose btn-sm" @click="schedDrawn = !schedDrawn">
+      Agendar na Agenda
+    </button>
+    <form hx-post="/planos/passeios/sortear" hx-target="#plans-tab-body" hx-swap="innerHTML" style="display:inline;">
+      <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+      <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+      <button type="submit" class="btn btn-outline btn-sm">Sortear outro</button>
+    </form>
+  </div>
+
+  <form
+    x-show="schedDrawn"
+    x-cloak
+    hx-post="/planos/passeios/{{ drawn_idea.id }}/schedule"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    class="plans-inline-panel"
+    style="background:var(--surface);">
+    <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+    <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+    <div class="plans-form-grid">
+      <div class="plans-field">
+        <label>Data</label>
+        <input type="date" name="planned_date" value="{{ today_iso }}" required class="field-input">
+      </div>
+      <div class="plans-field">
+        <label>Horário (opcional)</label>
+        <input type="time" name="event_time" class="field-input">
+      </div>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <button type="submit" class="btn btn-green btn-sm">Confirmar na Agenda</button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="schedDrawn = false">Cancelar</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="life-card" style="margin-bottom:1.15rem;" x-data="{ openNew: {{ 'true' if error_message and _fd else 'false' }} }">
+  <div class="life-card-head">
+    <div>
+      <h2 class="life-card-title">Banco de ideias</h2>
+      <span class="text-muted" style="font-size:0.82rem;">{{ active_ideas|length }} ideia(s) pronta(s) para sair do papel.</span>
+    </div>
+    <button type="button" class="btn btn-rose btn-sm" @click="openNew = !openNew" :aria-expanded="openNew ? 'true' : 'false'">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      <span>Nova ideia</span>
+    </button>
+  </div>
+
+  <form
+    x-show="openNew"
+    x-cloak
+    hx-post="/planos/passeios"
+    hx-target="#plans-tab-body"
+    hx-swap="innerHTML"
+    class="plans-inline-panel">
+    <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+    <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+    <div class="plans-form-grid">
+      <div class="plans-field" style="grid-column:span 2 / span 2;">
+        <label for="new-idea-title">Nome do passeio ou date</label>
+        <input id="new-idea-title" type="text" name="title" maxlength="120" required value="{{ _fd.get('title', '') }}" placeholder="Ex: Piquenique no parque ao pôr do sol" class="field-input">
+      </div>
+      <div class="plans-field">
+        <label for="new-idea-cost">Custo</label>
+        <select id="new-idea-cost" name="cost_tier" class="field-input">
+          {% for val, lbl in cost_tiers %}
+          <option value="{{ val }}" {% if _fd.get('cost_tier', 'low') == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="plans-field">
+        <label for="new-idea-weather">Clima</label>
+        <select id="new-idea-weather" name="weather" class="field-input">
+          {% for val, lbl in weathers %}
+          <option value="{{ val }}" {% if _fd.get('weather', 'any') == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="plans-field">
+        <label for="new-idea-duration">Duração</label>
+        <select id="new-idea-duration" name="duration" class="field-input">
+          {% for val, lbl in durations %}
+          <option value="{{ val }}" {% if _fd.get('duration', 'half_day') == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="plans-field">
+        <label for="new-idea-neigh">Bairro ou local</label>
+        <input id="new-idea-neigh" type="text" name="neighborhood" maxlength="80" value="{{ _fd.get('neighborhood', '') }}" placeholder="Ex: Vila Madalena" class="field-input">
+      </div>
+      <div class="plans-field">
+        <label for="new-idea-est">Custo estimado (R$)</label>
+        <input id="new-idea-est" type="text" inputmode="decimal" name="estimated_cost" value="{{ _fd.get('estimated_cost', '') }}" placeholder="Ex: 120,00" class="field-input tabular">
+      </div>
+      <div class="plans-field" style="grid-column:1 / -1;">
+        <label for="new-idea-note">Dica ou observação</label>
+        <textarea id="new-idea-note" name="memory_note" rows="2" maxlength="500" placeholder="O que levar, melhor horário, referência..." class="field-input">{{ _fd.get('memory_note', '') }}</textarea>
+      </div>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button type="submit" class="btn btn-rose btn-sm">Guardar ideia</button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="openNew = false">Cancelar</button>
+    </div>
+  </form>
+
+  {% if active_ideas %}
+  <div class="plans-cards-grid">
+    {% for idea in active_ideas %}
+    <article class="date-idea-card" x-data="{ mode: '' }">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+        <div style="min-width:0;">
+          <h3 style="margin:0;font-size:1rem;font-weight:700;color:var(--ink);line-height:1.25;">{{ idea.title }}</h3>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.35rem;">
+            {% if idea.status == 'planned' %}
+            <span class="status-pill is-green">Agendado{% if idea.planned_date_br %}: {{ idea.planned_date_br }}{% endif %}</span>
+            {% endif %}
+            <span class="status-pill is-rose">{{ idea.cost_label }}</span>
+            <span class="status-pill is-muted">{{ idea.weather_label }}</span>
+            <span class="status-pill is-muted">{{ idea.duration_label }}</span>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" @click="mode = mode === 'edit' ? '' : 'edit'" aria-label="Editar {{ idea.title }}" title="Editar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;font-size:0.83rem;color:var(--ink-muted);">
+        {% if idea.neighborhood %}<span>{{ idea.neighborhood }}</span>{% endif %}
+        {% if idea.estimated_cost is not none %}
+        <span class="tabular money-mask" style="font-weight:600;color:var(--ink);">{{ idea.estimated_cost|brl }}</span>
+        {% endif %}
+      </div>
+
+      {% if idea.memory_note %}
+      <p class="text-muted" style="margin:0;font-size:0.84rem;line-height:1.4;">{{ idea.memory_note }}</p>
+      {% endif %}
+
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:auto;padding-top:0.25rem;">
+        <button type="button" class="btn btn-outline btn-sm" @click="mode = mode === 'schedule' ? '' : 'schedule'">
+          Agendar
+        </button>
+        <button type="button" class="btn btn-green-soft btn-sm" @click="mode = mode === 'done' ? '' : 'done'">
+          Já fomos!
+        </button>
+      </div>
+
+      <form
+        x-show="mode === 'schedule'"
+        x-cloak
+        hx-post="/planos/passeios/{{ idea.id }}/schedule"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="plans-inline-panel">
+        <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+        <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+        <div class="plans-field">
+          <label>Data na Agenda</label>
+          <input type="date" name="planned_date" value="{{ idea.planned_date or today_iso }}" required class="field-input">
+        </div>
+        <div class="plans-field">
+          <label>Horário (opcional)</label>
+          <input type="time" name="event_time" class="field-input">
+        </div>
+        <div class="plans-field">
+          <label>Local (opcional)</label>
+          <input type="text" name="location" value="{{ idea.neighborhood }}" class="field-input" maxlength="100">
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-rose btn-sm">Enviar para Agenda</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="mode = ''">Cancelar</button>
+        </div>
+      </form>
+
+      <form
+        x-show="mode === 'done'"
+        x-cloak
+        hx-post="/planos/passeios/{{ idea.id }}/done"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="plans-inline-panel">
+        <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+        <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+        <div class="plans-field">
+          <label>Quando foram?</label>
+          <input type="date" name="done_date" value="{{ today_iso }}" required class="field-input">
+        </div>
+        <div class="plans-field">
+          <label>Quanto custou (R$)</label>
+          <input type="text" inputmode="decimal" name="actual_cost" value="{{ idea.estimated_cost_input }}" placeholder="0,00" class="field-input tabular">
+        </div>
+        <div class="plans-field">
+          <label>Repetiriam?</label>
+          <select name="would_repeat" class="field-input">
+            <option value="1">Sim, com certeza</option>
+            <option value="0">Melhor tentar outro</option>
+            <option value="">Sem opinião</option>
+          </select>
+        </div>
+        <div class="plans-field">
+          <label>Memória do dia</label>
+          <textarea name="memory_note" rows="2" maxlength="500" class="field-input" placeholder="O que mais gostaram?">{{ idea.memory_note }}</textarea>
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-green btn-sm">Salvar no Diário</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="mode = ''">Cancelar</button>
+        </div>
+      </form>
+
+      <form
+        x-show="mode === 'edit'"
+        x-cloak
+        hx-post="/planos/passeios/{{ idea.id }}"
+        hx-target="#plans-tab-body"
+        hx-swap="innerHTML"
+        class="plans-inline-panel">
+        <input type="hidden" name="filter_cost_tier" value="{{ filter_cost_tier }}">
+        <input type="hidden" name="filter_weather" value="{{ filter_weather }}">
+        <div class="plans-field">
+          <label>Título</label>
+          <input type="text" name="title" value="{{ idea.title }}" required maxlength="120" class="field-input">
+        </div>
+        <div class="plans-field">
+          <label>Custo</label>
+          <select name="cost_tier" class="field-input">
+            {% for val, lbl in cost_tiers %}
+            <option value="{{ val }}" {% if idea.cost_tier == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="plans-field">
+          <label>Clima</label>
+          <select name="weather" class="field-input">
+            {% for val, lbl in weathers %}
+            <option value="{{ val }}" {% if idea.weather == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="plans-field">
+          <label>Duração</label>
+          <select name="duration" class="field-input">
+            {% for val, lbl in durations %}
+            <option value="{{ val }}" {% if idea.duration == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="plans-field">
+          <label>Bairro/Local</label>
+          <input type="text" name="neighborhood" value="{{ idea.neighborhood }}" maxlength="80" class="field-input">
+        </div>
+        <div class="plans-field">
+          <label>Estimado (R$)</label>
+          <input type="text" inputmode="decimal" name="estimated_cost" value="{{ idea.estimated_cost_input }}" class="field-input tabular">
+        </div>
+        <div class="plans-field">
+          <label>Nota</label>
+          <textarea name="memory_note" rows="2" maxlength="500" class="field-input">{{ idea.memory_note }}</textarea>
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-rose btn-sm">Salvar</button>
+          <button
+            type="button"
+            class="btn btn-red-soft btn-sm"
+            hx-delete="/planos/passeios/{{ idea.id }}?filter_cost_tier={{ filter_cost_tier|urlencode }}&filter_weather={{ filter_weather|urlencode }}"
+            hx-params="none"
+            hx-target="#plans-tab-body"
+            hx-swap="innerHTML"
+            hx-confirm="Excluir '{{ idea.title }}'?">
+            Excluir
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="mode = ''">Fechar</button>
+        </div>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted" style="margin:0.3rem 0 0;font-size:0.9rem;">
+    Nenhuma ideia ativa por aqui ainda. Adicione um passeio ou limpe os filtros acima.
+  </p>
+  {% endif %}
+</section>
+
+<section class="life-card">
+  <div class="life-card-head">
+    <div>
+      <h2 class="life-card-title">Diário de lugares que fomos</h2>
+      <span class="text-muted" style="font-size:0.82rem;">{{ done_ideas|length }} memória(s) guardada(s).</span>
+    </div>
+  </div>
+  {% if done_ideas %}
+  <div class="plans-cards-grid">
+    {% for item in done_ideas %}
+    <article class="plans-diary-card">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+        <div>
+          <h3 style="margin:0;font-size:0.98rem;font-weight:700;color:var(--ink);">{{ item.title }}</h3>
+          <span class="text-muted tabular" style="font-size:0.78rem;">
+            {{ item.done_date_br or 'Data não informada' }}{% if item.neighborhood %} · {{ item.neighborhood }}{% endif %}
+          </span>
+        </div>
+        {% if item.would_repeat == 1 %}
+        <span class="status-pill is-green">Repetiríamos</span>
+        {% elif item.would_repeat == 0 %}
+        <span class="status-pill is-muted">Uma vez basta</span>
+        {% endif %}
+      </div>
+      {% if item.actual_cost is not none %}
+      <span class="tabular money-mask" style="font-size:0.86rem;font-weight:700;color:var(--green-dark);">
+        Gasto real: {{ item.actual_cost|brl }}
+      </span>
+      {% endif %}
+      {% if item.memory_note %}
+      <p style="margin:0;font-size:0.86rem;color:var(--ink);line-height:1.45;">{{ item.memory_note }}</p>
+      {% endif %}
+      <div style="display:flex;justify-content:flex-end;margin-top:auto;">
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          hx-delete="/planos/passeios/{{ item.id }}?filter_cost_tier={{ filter_cost_tier|urlencode }}&filter_weather={{ filter_weather|urlencode }}"
+          hx-params="none"
+          hx-target="#plans-tab-body"
+          hx-swap="innerHTML"
+          hx-confirm="Remover '{{ item.title }}' do diário?">
+          Remover
+        </button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-muted" style="margin:0;font-size:0.9rem;">
+    Quando vocês marcarem um passeio como "Já fomos!", ele vira uma memória aqui.
+  </p>
+  {% endif %}
+</section>

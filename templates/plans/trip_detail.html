@@ -1,0 +1,555 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _couple = _lbl.get('couple_label', 'Casal') %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+
+{% include "partials/app_header.html" %}
+
+<style>
+  .td-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.7rem;
+  }
+  .td-kpi {
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .td-kpi-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .td-kpi-val {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .td-day-card {
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .td-pack-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-height: 46px;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .td-pack-row.is-packed {
+    opacity: 0.72;
+  }
+  .td-pack-row.is-packed .td-pack-text {
+    text-decoration: line-through;
+    color: var(--ink-muted);
+  }
+  .td-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 0.6rem;
+  }
+  .td-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .td-field label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .td-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .td-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+  .td-table th,
+  .td-table td {
+    padding: 0.52rem 0.65rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .td-table th {
+    background: var(--surface-soft);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 639px) {
+    .td-btn-touch,
+    .td-pack-row .btn,
+    .td-pack-row .btn-icon,
+    .td-day-card .btn,
+    .td-day-card .btn-icon {
+      min-height: 44px;
+    }
+    .td-pack-row .btn-icon,
+    .td-day-card .btn-icon {
+      min-width: 44px;
+    }
+  }
+</style>
+
+<main id="canvas" class="page-shell" style="padding-top:1.1rem;padding-bottom:5.5rem;">
+  <div id="trip-detail-content" hx-indicator="#global-indicator">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.9rem;">
+      <a href="/planos?tab=viagens" class="btn btn-outline btn-sm td-btn-touch" style="text-decoration:none;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Voltar para {{ _lbl.get('sub_plan_viagens', 'Viagens & Projetos') }}</span>
+      </a>
+      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+        <span class="status-pill {% if trip.kind == 'trip' %}is-rose{% else %}is-amber{% endif %}">{{ trip.kind_label }}</span>
+        <span class="status-pill {% if trip.status == 'done' %}is-green{% elif trip.status == 'active' %}is-amber{% else %}is-muted{% endif %}">{{ trip.status_label }}</span>
+        {% if trip.tag_name %}
+        <span class="status-pill is-muted">#{{ trip.tag_name }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if error_message %}
+    <div class="error-banner" role="alert" style="margin-bottom:0.85rem;">
+      <span>{{ error_message }}</span>
+    </div>
+    {% endif %}
+
+    <section class="life-card" style="margin-bottom:1.1rem;" x-data="{ editTrip: false, currency: '{{ trip.currency_code }}', splitMode: '{{ trip.split_mode }}' }">
+      <div class="life-card-head">
+        <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+          {{ cherry_icon(26) }}
+          <div>
+            <h1 style="margin:0;font-family:var(--font-display);font-size:clamp(1.45rem,2.4vw,1.95rem);line-height:1.12;color:var(--ink);">
+              {{ trip.title }}
+            </h1>
+            {% if trip.start_date_br or trip.end_date_br %}
+            <span class="text-muted tabular" style="font-size:0.84rem;">
+              {{ trip.start_date_br or '...' }} até {{ trip.end_date_br or '...' }}
+            </span>
+            {% endif %}
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm td-btn-touch" @click="editTrip = !editTrip">
+          Editar dados
+        </button>
+      </div>
+
+      {% if trip.notes %}
+      <p style="margin:0;font-size:0.9rem;color:var(--ink);line-height:1.45;">{{ trip.notes }}</p>
+      {% endif %}
+
+      <form
+        x-show="editTrip"
+        x-cloak
+        hx-post="/planos/viagens/{{ trip.id }}"
+        hx-target="#trip-detail-content"
+        hx-select="#trip-detail-content"
+        hx-swap="outerHTML"
+        style="display:flex;flex-direction:column;gap:0.75rem;padding:0.85rem;border-radius:var(--radius-sm);border:1px dashed var(--border-strong);background:var(--surface-soft);">
+        <input type="hidden" name="packing_owner" value="{{ packing_owner }}">
+        <div class="td-form-grid">
+          <div class="td-field" style="grid-column:span 2 / span 2;">
+            <label>Título</label>
+            <input type="text" name="title" value="{{ trip.title }}" required maxlength="120" class="field-input">
+          </div>
+          <div class="td-field">
+            <label>Tipo</label>
+            <select name="kind" class="field-input">
+              {% for val, lbl in trip_kinds %}
+              <option value="{{ val }}" {% if trip.kind == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="td-field">
+            <label>Status</label>
+            <select name="status" class="field-input">
+              {% for val, lbl in trip_statuses %}
+              <option value="{{ val }}" {% if trip.status == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="td-field">
+            <label>Início</label>
+            <input type="date" name="start_date" value="{{ trip.start_date or '' }}" class="field-input">
+          </div>
+          <div class="td-field">
+            <label>Término</label>
+            <input type="date" name="end_date" value="{{ trip.end_date or '' }}" class="field-input">
+          </div>
+          <div class="td-field">
+            <label>Orçamento ({{ trip.currency_code }})</label>
+            <input type="text" inputmode="decimal" name="budget_total" value="{{ trip.budget_input }}" class="field-input tabular">
+          </div>
+          <div class="td-field">
+            <label>Moeda</label>
+            <select name="currency_code" x-model="currency" class="field-input">
+              {% for val, lbl in currencies %}
+              <option value="{{ val }}" {% if trip.currency_code == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="td-field" x-show="currency !== 'BRL'" x-cloak>
+            <label>Cotação para R$ (offline)</label>
+            <input type="text" inputmode="decimal" name="fx_rate_to_brl" value="{{ trip.fx_rate_input }}" class="field-input tabular">
+          </div>
+          <div class="td-field">
+            <label>Divisão</label>
+            <select name="split_mode" x-model="splitMode" class="field-input">
+              {% for val, lbl in split_modes %}
+              <option value="{{ val }}" {% if trip.split_mode == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="td-field" x-show="splitMode === 'custom'" x-cloak>
+            <label>% de {{ _p1 }}</label>
+            <input type="text" inputmode="decimal" name="custom_p1_pct" value="{{ trip.custom_p1_pct }}" class="field-input tabular">
+          </div>
+          <div class="td-field">
+            <label>Tag financeira</label>
+            <input type="text" name="tag_name" value="{{ trip.tag_name }}" maxlength="40" class="field-input">
+          </div>
+          <div class="td-field" style="grid-column:1 / -1;">
+            <label>Notas</label>
+            <textarea name="notes" rows="2" maxlength="800" class="field-input">{{ trip.notes }}</textarea>
+          </div>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-rose btn-sm td-btn-touch">Salvar alterações</button>
+          <button
+            type="button"
+            class="btn btn-red-soft btn-sm td-btn-touch"
+            hx-delete="/planos/viagens/{{ trip.id }}?from_detail=1"
+            hx-params="none"
+            hx-confirm="Excluir '{{ trip.title }}' permanentemente?">
+            Excluir plano
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm td-btn-touch" @click="editTrip = false">Fechar</button>
+        </div>
+      </form>
+
+      {# Orcamento, Cambio Offline e Acerto Exclusivo #}
+      <div class="td-kpi-grid">
+        <div class="td-kpi">
+          <span class="td-kpi-label">Orçamento em R$</span>
+          <span class="td-kpi-val tabular money-mask">
+            {% if trip.fin.has_budget %}{{ trip.fin.budget_brl|brl }}{% else %}Sem teto{% endif %}
+          </span>
+          {% if trip.fin.has_budget and trip.fin.is_foreign %}
+          <span class="text-muted tabular" style="font-size:0.76rem;">
+            <span class="money-mask">{{ trip.fin.budget_original_label }}</span> (câmbio {{ trip.fin.fx_rate_display }})
+          </span>
+          {% endif %}
+        </div>
+        <div class="td-kpi">
+          <span class="td-kpi-label">Gasto via tag</span>
+          <span class="td-kpi-val tabular money-mask text-red">{{ trip.fin.spent_total|brl }}</span>
+          <span class="text-muted tabular" style="font-size:0.76rem;">{{ trip.fin.entries_count }} lançamento(s)</span>
+        </div>
+        {% if trip.fin.has_budget %}
+        <div class="td-kpi">
+          <span class="td-kpi-label">{% if trip.fin.remaining_brl >= 0 %}Saldo restante{% else %}Acima do teto{% endif %}</span>
+          <span class="td-kpi-val tabular money-mask {% if trip.fin.remaining_brl >= 0 %}text-green{% else %}text-red{% endif %}">
+            {{ trip.fin.remaining_brl|abs|brl if trip.fin.remaining_brl < 0 else trip.fin.remaining_brl|brl }}
+          </span>
+          <span class="text-muted tabular" style="font-size:0.76rem;">{{ trip.fin.spent_pct_real|pct }} usado</span>
+        </div>
+        {% endif %}
+        <div class="td-kpi">
+          <span class="td-kpi-label">Acerto exclusivo ({{ trip.fin.split_mode_label }})</span>
+          {% if trip.fin.settlement_amount > 0.004 %}
+          <span class="td-kpi-val tabular money-mask text-rose" style="font-size:1.05rem;">
+            {{ trip.fin.settlement_from }} paga {{ trip.fin.settlement_amount|brl }}
+          </span>
+          <span class="text-muted" style="font-size:0.76rem;">para {{ trip.fin.settlement_to }}</span>
+          {% else %}
+          <span class="td-kpi-val text-green" style="font-size:1.05rem;">Quitado</span>
+          <span class="text-muted" style="font-size:0.76rem;">{{ _p1 }} {{ trip.fin.p1_pct|pct }} / {{ _p2 }} {{ trip.fin.p2_pct|pct }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="display:flex;gap:0.9rem;flex-wrap:wrap;font-size:0.84rem;color:var(--ink-muted);" class="tabular">
+        <span>Pago por {{ _p1 }}: <strong class="money-mask" style="color:var(--ink);">{{ trip.fin.p1_paid|brl }}</strong> (parte: <span class="money-mask">{{ trip.fin.p1_share|brl }}</span>)</span>
+        <span>Pago por {{ _p2 }}: <strong class="money-mask" style="color:var(--ink);">{{ trip.fin.p2_paid|brl }}</strong> (parte: <span class="money-mask">{{ trip.fin.p2_share|brl }}</span>)</span>
+        {% if trip.fin.couple_paid > 0 %}
+        <span>Conta {{ _couple }}: <strong class="money-mask" style="color:var(--ink);">{{ trip.fin.couple_paid|brl }}</strong></span>
+        {% endif %}
+      </div>
+
+      {% if trip.fin.entries %}
+      <div class="td-table-wrap">
+        <table class="td-table">
+          <thead>
+            <tr>
+              <th>Data/Mês</th>
+              <th>Lançamento</th>
+              <th>Categoria</th>
+              <th>Responsável</th>
+              <th>Pago por</th>
+              <th style="text-align:right;">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in trip.fin.entries %}
+            <tr>
+              <td class="tabular">{{ e.date_label }}</td>
+              <td><strong>{{ e.title }}</strong></td>
+              <td>{{ e.category }}</td>
+              <td>{{ e.owner_label }}</td>
+              <td>{{ e.paid_by_label }}</td>
+              <td style="text-align:right;" class="tabular money-mask text-red">{{ e.amount_dec|brl }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted" style="margin:0;font-size:0.86rem;">
+        {% if trip.tag_name %}
+        Nenhum gasto financeiro marcado com a tag <strong>#{{ trip.tag_name }}</strong> ainda. Vincule a tag nos lançamentos da folha Finanças para somar e acertar aqui.
+        {% else %}
+        Defina uma tag financeira acima (ex: <code>praia-2026</code>) para puxar automaticamente os gastos desta viagem.
+        {% endif %}
+      </p>
+      {% endif %}
+    </section>
+
+    <div class="life-grid-2">
+      {# Roteiro Dia a Dia #}
+      <section class="life-card" x-data="{ openNewDay: false }">
+        <div class="life-card-head">
+          <div>
+            <h2 class="life-card-title">Roteiro dia a dia</h2>
+            <span class="text-muted tabular" style="font-size:0.8rem;">{{ trip_days|length }} dia(s) planejado(s)</span>
+          </div>
+          <button type="button" class="btn btn-rose btn-sm td-btn-touch" @click="openNewDay = !openNewDay">
+            + Dia
+          </button>
+        </div>
+
+        <form
+          x-show="openNewDay"
+          x-cloak
+          hx-post="/planos/viagens/{{ trip.id }}/dias"
+          hx-target="#trip-detail-content"
+          hx-select="#trip-detail-content"
+          hx-swap="outerHTML"
+          style="display:flex;flex-direction:column;gap:0.55rem;padding:0.75rem;border-radius:var(--radius-sm);border:1px dashed var(--border-strong);background:var(--surface-soft);">
+          <input type="hidden" name="packing_owner" value="{{ packing_owner }}">
+          <div class="td-form-grid">
+            <div class="td-field">
+              <label>Dia #</label>
+              <input type="number" name="day_order" min="1" max="365" value="{{ next_day_order }}" class="field-input tabular">
+            </div>
+            <div class="td-field">
+              <label>Data (opcional)</label>
+              <input type="date" name="day_date" class="field-input">
+            </div>
+            <div class="td-field" style="grid-column:1 / -1;">
+              <label>Título do dia</label>
+              <input type="text" name="title" required maxlength="120" placeholder="Ex: Chegada e jantar no centro" class="field-input">
+            </div>
+            <div class="td-field" style="grid-column:1 / -1;">
+              <label>Detalhes</label>
+              <textarea name="details" rows="2" maxlength="800" placeholder="Passeios, horários, reservas..." class="field-input"></textarea>
+            </div>
+          </div>
+          <div style="display:flex;gap:0.45rem;">
+            <button type="submit" class="btn btn-rose btn-sm td-btn-touch">Adicionar dia</button>
+            <button type="button" class="btn btn-ghost btn-sm td-btn-touch" @click="openNewDay = false">Cancelar</button>
+          </div>
+        </form>
+
+        {% if trip_days %}
+        <div style="display:flex;flex-direction:column;gap:0.6rem;">
+          {% for d in trip_days %}
+          <article class="td-day-card" x-data="{ editDay: false }">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                  <span class="status-pill is-rose tabular">Dia {{ d.day_order }}</span>
+                  {% if d.day_date_br %}
+                  <span class="text-muted tabular" style="font-size:0.78rem;">{{ d.day_date_br }}</span>
+                  {% endif %}
+                </div>
+                <h3 style="margin:0.25rem 0 0;font-size:0.98rem;font-weight:700;color:var(--ink);">{{ d.title }}</h3>
+              </div>
+              <button type="button" class="btn-icon" @click="editDay = !editDay" aria-label="Editar Dia {{ d.day_order }}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+              </button>
+            </div>
+            {% if d.details %}
+            <p class="text-muted" style="margin:0;font-size:0.85rem;white-space:pre-line;line-height:1.4;">{{ d.details }}</p>
+            {% endif %}
+
+            <form
+              x-show="editDay"
+              x-cloak
+              hx-post="/planos/viagens/{{ trip.id }}/dias/{{ d.id }}"
+              hx-target="#trip-detail-content"
+              hx-select="#trip-detail-content"
+              hx-swap="outerHTML"
+              style="display:flex;flex-direction:column;gap:0.5rem;padding-top:0.45rem;border-top:1px solid var(--border);">
+              <input type="hidden" name="packing_owner" value="{{ packing_owner }}">
+              <div class="td-form-grid">
+                <div class="td-field">
+                  <label>Dia #</label>
+                  <input type="number" name="day_order" min="1" max="365" value="{{ d.day_order }}" class="field-input tabular">
+                </div>
+                <div class="td-field">
+                  <label>Data</label>
+                  <input type="date" name="day_date" value="{{ d.day_date or '' }}" class="field-input">
+                </div>
+                <div class="td-field" style="grid-column:1 / -1;">
+                  <label>Título</label>
+                  <input type="text" name="title" value="{{ d.title }}" required maxlength="120" class="field-input">
+                </div>
+                <div class="td-field" style="grid-column:1 / -1;">
+                  <label>Detalhes</label>
+                  <textarea name="details" rows="2" maxlength="800" class="field-input">{{ d.details }}</textarea>
+                </div>
+              </div>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-rose btn-sm">Salvar</button>
+                <button
+                  type="button"
+                  class="btn btn-red-soft btn-sm"
+                  hx-delete="/planos/viagens/{{ trip.id }}/dias/{{ d.id }}?packing_owner={{ packing_owner }}"
+                  hx-params="none"
+                  hx-target="#trip-detail-content"
+                  hx-select="#trip-detail-content"
+                  hx-swap="outerHTML">
+                  Excluir
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="editDay = false">Fechar</button>
+              </div>
+            </form>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted" style="margin:0;font-size:0.88rem;">Nenhum dia cadastrado no roteiro ainda.</p>
+        {% endif %}
+      </section>
+
+      {# Checklist de Mala #}
+      <section class="life-card">
+        <div class="life-card-head">
+          <div>
+            <h2 class="life-card-title">Checklist de mala</h2>
+            <span class="text-muted tabular" style="font-size:0.8rem;">{{ packing_done }} de {{ packing_total }} item(ns) pronto(s)</span>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;" role="group" aria-label="Filtrar mala por pessoa">
+          {% for opt_val, opt_lbl in [('all', 'Todos'), ('p1', _p1), ('p2', _p2), ('couple', _couple)] %}
+          <a
+            href="/planos/viagens/{{ trip.id }}?packing_owner={{ opt_val }}"
+            hx-get="/planos/viagens/{{ trip.id }}?packing_owner={{ opt_val }}"
+            hx-target="#trip-detail-content"
+            hx-select="#trip-detail-content"
+            hx-swap="outerHTML"
+            class="quick-add-chip {% if packing_owner == opt_val %}is-active{% endif %}"
+            style="text-decoration:none;">
+            {{ opt_lbl }}
+          </a>
+          {% endfor %}
+        </div>
+
+        <form
+          hx-post="/planos/viagens/{{ trip.id }}/mala"
+          hx-target="#trip-detail-content"
+          hx-select="#trip-detail-content"
+          hx-swap="outerHTML"
+          style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:stretch;">
+          <input type="hidden" name="packing_owner" value="{{ packing_owner }}">
+          <input type="text" name="item_text" required maxlength="120" placeholder="Ex: Carregador, protetor solar..." class="field-input" style="flex:1 1 160px;">
+          <select name="owner" class="field-input" style="flex:0 0 auto;width:auto;" aria-label="De quem é o item">
+            <option value="couple">{{ _couple }}</option>
+            <option value="p1">{{ _p1 }}</option>
+            <option value="p2">{{ _p2 }}</option>
+          </select>
+          <button type="submit" class="btn btn-rose btn-sm td-btn-touch">Adicionar</button>
+        </form>
+
+        {% if packing_items %}
+        <div style="display:flex;flex-direction:column;gap:0.4rem;">
+          {% for item in packing_items %}
+          <div class="td-pack-row {% if item.is_packed %}is-packed{% endif %}">
+            <form
+              hx-post="/planos/viagens/{{ trip.id }}/mala/{{ item.id }}/toggle"
+              hx-target="#trip-detail-content"
+              hx-select="#trip-detail-content"
+              hx-swap="outerHTML"
+              style="display:contents;">
+              <input type="hidden" name="packing_owner" value="{{ packing_owner }}">
+              <button
+                type="submit"
+                class="check-btn {% if item.is_packed %}is-checked-income{% endif %}"
+                aria-label="{% if item.is_packed %}Desmarcar{% else %}Marcar{% endif %} {{ item.item_text }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </form>
+            <div style="flex:1;min-width:0;">
+              <span class="td-pack-text" style="font-size:0.9rem;font-weight:600;color:var(--ink);">{{ item.item_text }}</span>
+              <span class="status-pill is-muted" style="margin-left:0.35rem;">{{ item.owner_label }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn-icon"
+              aria-label="Remover {{ item.item_text }}"
+              hx-delete="/planos/viagens/{{ trip.id }}/mala/{{ item.id }}?packing_owner={{ packing_owner }}"
+              hx-params="none"
+              hx-target="#trip-detail-content"
+              hx-select="#trip-detail-content"
+              hx-swap="outerHTML">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted" style="margin:0;font-size:0.88rem;">Nenhum item neste filtro da mala ainda.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</main>
+
+{% include "partials/mobile_bar.html" %}
+{% endblock %}

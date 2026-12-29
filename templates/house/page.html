@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _sub = active_subtab|default('tarefas') %}
+
+<div class="house-shell">
+  {% include "partials/app_header.html" %}
+
+  <main id="canvas" class="page-shell" style="padding-top:1.1rem;padding-bottom:5rem;">
+    <section class="house-page-head" style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+      <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+        {{ cherry_icon(26, "", sway=false) }}
+        <div style="min-width:0;">
+          <h1 style="margin:0;font-family:var(--font-display);font-size:clamp(1.4rem,2.4vw,1.85rem);line-height:1.1;color:var(--ink);">
+            {{ _lbl.get('tab_casa', 'Casa') }}
+          </h1>
+          <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.84rem;">
+            Rotina compartilhada, cuidados da casa e pasta de referência de {{ settings.partner1_name }} e {{ settings.partner2_name }}.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <nav class="subtabs-bar" aria-label="Seções de {{ _lbl.get('tab_casa', 'Casa') }}">
+      <a
+        href="/casa?tab=tarefas"
+        class="subtab-link {% if _sub == 'tarefas' %}is-active{% endif %}"
+        {% if _sub == 'tarefas' %}aria-current="page"{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 11l3 3L22 4"></path>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+        <span>{{ _lbl.get('sub_casa_tarefas', 'Tarefas & Rotina') }}</span>
+      </a>
+      <a
+        href="/casa?tab=consertos"
+        class="subtab-link {% if _sub == 'consertos' %}is-active{% endif %}"
+        {% if _sub == 'consertos' %}aria-current="page"{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+        </svg>
+        <span>{{ _lbl.get('sub_casa_consertos', 'Consertos & Manutenção') }}</span>
+      </a>
+      <a
+        href="/casa?tab=cofre"
+        class="subtab-link {% if _sub == 'cofre' %}is-active{% endif %}"
+        {% if _sub == 'cofre' %}aria-current="page"{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>{{ _lbl.get('sub_casa_cofre', 'Pasta da Casa & Cofre') }}</span>
+      </a>
+    </nav>
+
+    <div id="house-tab-panel" hx-indicator="#global-indicator">
+      {% if _sub == 'consertos' %}
+        {% include "house/tab_consertos.html" %}
+      {% elif _sub == 'cofre' %}
+        {% include "house/tab_cofre.html" %}
+      {% else %}
+        {% include "house/tab_tarefas.html" %}
+      {% endif %}
+    </div>
+  </main>
+
+  {% include "partials/mobile_bar.html" %}
+</div>
+{% endblock %}

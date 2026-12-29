@@ -1,0 +1,486 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _p1 = settings.partner1_name|default('Pessoa 1', true) %}
+{% set _p2 = settings.partner2_name|default('Pessoa 2', true) %}
+{% set _couple = _lbl.get('couple_label', 'Casal') %}
+{% set _th = thermometer %}
+
+<div class="house-tab-wrap" style="display:flex;flex-direction:column;gap:1.1rem;">
+  {% if error_msg %}
+  <div class="error-banner" role="alert">
+    <span>{{ error_msg }}</span>
+  </div>
+  {% endif %}
+
+  <!-- Termometro colaborativo (7 dias) -->
+  <section class="life-card" aria-label="Termômetro colaborativo dos últimos 7 dias">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Ritmo da semana</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Cuidado com a casa desde <span class="tabular">{{ _th.since_br }}</span>. Cada semana tem um ritmo diferente.
+        </p>
+      </div>
+      <span class="status-pill is-green tabular">
+        {{ _th.total_minutes }} min registrados ({{ _th.logs_count }})
+      </span>
+    </div>
+
+    <div class="task-balance-bar" role="img" aria-label="{{ _p1 }}: {{ _th.p1_minutes }} minutos, {{ _p2 }}: {{ _th.p2_minutes }} minutos{% if _th.couple_minutes > 0 %}, {{ _couple }}: {{ _th.couple_minutes }} minutos{% endif %}">
+      {% if _th.total_minutes > 0 %}
+        {% if _th.p1_pct > 0 %}
+        <div style="width:{{ _th.p1_pct }}%;background:var(--green);transition:width 220ms ease;"></div>
+        {% endif %}
+        {% if _th.p2_pct > 0 %}
+        <div style="width:{{ _th.p2_pct }}%;background:var(--rose);transition:width 220ms ease;"></div>
+        {% endif %}
+        {% if _th.couple_pct > 0 %}
+        <div style="width:{{ _th.couple_pct }}%;background:var(--amber);transition:width 220ms ease;"></div>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:0.75rem 1.25rem;align-items:center;font-size:0.84rem;" class="tabular">
+      <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--green);display:inline-block;"></span>
+        <strong>{{ _th.p1_name }}</strong>: {{ _th.p1_minutes }} min{% if _th.total_minutes > 0 %} ({{ _th.p1_pct }}%){% endif %}
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--rose);display:inline-block;"></span>
+        <strong>{{ _th.p2_name }}</strong>: {{ _th.p2_minutes }} min{% if _th.total_minutes > 0 %} ({{ _th.p2_pct }}%){% endif %}
+      </span>
+      {% if _th.couple_minutes > 0 %}
+      <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--amber);display:inline-block;"></span>
+        <strong>{{ _th.couple_label }}</strong>: {{ _th.couple_minutes }} min ({{ _th.couple_pct }}%)
+      </span>
+      {% endif %}
+    </div>
+    <p class="text-muted" style="margin:0;font-size:0.8rem;">
+      {% if _th.total_minutes == 0 %}
+        Quando alguém marcar uma tarefa como feita, o tempo estimado entra aqui para ajudar no equilíbrio do dia a dia.
+      {% else %}
+        Obrigado pelo cuidado compartilhado. Use esse resumo apenas como apoio gentil para combinar a próxima semana.
+      {% endif %}
+    </p>
+  </section>
+
+  <!-- Tarefas da casa -->
+  <section class="life-card" x-data="{ showNewTask: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">{{ _lbl.get('sub_casa_tarefas', 'Tarefas & Rotina') }}</h2>
+        <p class="text-muted tabular" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          {{ tasks|length }} ativa(s)
+          {% if overdue_count > 0 %} · <span class="text-red" style="font-weight:700;">{{ overdue_count }} atrasada(s)</span>{% endif %}
+          {% if due_today_count > 0 %} · <span style="font-weight:700;">{{ due_today_count }} para hoje</span>{% endif %}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-rose btn-sm"
+        style="min-height:44px;"
+        @click="showNewTask = !showNewTask"
+        :aria-expanded="showNewTask ? 'true' : 'false'">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span x-text="showNewTask ? 'Fechar' : 'Nova tarefa'">Nova tarefa</span>
+      </button>
+    </div>
+
+    <form
+      x-show="showNewTask"
+      x-cloak
+      hx-post="/casa/tarefas"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--rose-border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.7rem;">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-task-title">Tarefa</label>
+          <input id="new-task-title" name="title" type="text" maxlength="80" required class="field-input" placeholder="Ex: Trocar lençol, lavar roupas">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-task-room">Cômodo</label>
+          <select id="new-task-room" name="room" class="field-input">
+            {% for r in rooms %}
+            <option value="{{ r }}">{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="life-grid-3">
+        <div class="field">
+          <label class="field-label" for="new-task-freq">Frequência</label>
+          <select id="new-task-freq" name="frequency" class="field-input">
+            {% for fkey, flbl in frequency_options %}
+            <option value="{{ fkey }}" {% if fkey == 'weekly' %}selected{% endif %}>{{ flbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-task-assign">Divisão</label>
+          <select id="new-task-assign" name="assign_mode" class="field-input">
+            {% for mkey, mlbl in assign_mode_options %}
+            <option value="{{ mkey }}" {% if mkey == 'rotate' %}selected{% endif %}>{{ mlbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-task-assignee">Começa com</label>
+          <select id="new-task-assignee" name="current_assignee" class="field-input">
+            <option value="p1">{{ _p1 }}</option>
+            <option value="p2">{{ _p2 }}</option>
+            <option value="couple">{{ _couple }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="new-task-effort">Tempo estimado (min)</label>
+          <input id="new-task-effort" name="effort_minutes" type="number" min="1" max="480" value="15" class="field-input tabular">
+        </div>
+        <div class="field">
+          <label class="field-label" for="new-task-due">Próxima data (opcional)</label>
+          <input id="new-task-due" name="next_due_date" type="date" value="{{ today_iso }}" class="field-input tabular">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="new-task-notes">Observações (opcional)</label>
+        <input id="new-task-notes" name="notes" type="text" maxlength="300" class="field-input" placeholder="Alguma dica ou produto específico">
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewTask = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Salvar tarefa</button>
+      </div>
+    </form>
+
+    {% if tasks %}
+    <div style="display:flex;flex-direction:column;gap:0.55rem;">
+      {% for t in tasks %}
+      <article class="task-row" style="flex-direction:column;align-items:stretch;gap:0.5rem;padding:0.75rem 0.85rem;" x-data="{ editing: false, confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1 1 220px;">
+            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+              <strong style="font-size:0.95rem;color:var(--ink);">{{ t.title }}</strong>
+              <span class="status-pill {{ t.due_badge_cls }} tabular">{{ t.due_badge_label }}</span>
+              <span class="status-pill is-muted">{{ t.room }}</span>
+              <span class="status-pill is-muted">{{ t.frequency_label }}</span>
+            </div>
+            <div class="text-muted tabular" style="font-size:0.8rem;margin-top:0.25rem;display:flex;flex-wrap:wrap;gap:0.35rem 0.75rem;">
+              <span>Vez: <strong style="color:var(--ink);">{{ t.assignee_label }}</strong></span>
+              <span>{{ t.effort_minutes }} min</span>
+              {% if t.due_date_br %}<span>Data: {{ t.due_date_br }}</span>{% endif %}
+              {% if t.last_done_date_br %}<span>Última: {{ t.last_done_date_br }}{% if t.last_done_by_label %} ({{ t.last_done_by_label }}){% endif %}</span>{% endif %}
+            </div>
+            {% if t.notes %}
+            <p class="text-muted" style="margin:0.25rem 0 0;font-size:0.8rem;">{{ t.notes }}</p>
+            {% endif %}
+          </div>
+
+          <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <form hx-post="/casa/tarefas/{{ t.id }}/done" hx-target="#house-tab-panel" hx-swap="innerHTML" style="display:flex;align-items:center;gap:0.3rem;flex-wrap:wrap;">
+              <select name="done_by" aria-label="Quem fez {{ t.title }}" class="field-input" style="min-height:44px;font-size:0.8rem;width:auto;padding:0.25rem 0.5rem;">
+                <option value="p1" {% if t.current_assignee == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                <option value="p2" {% if t.current_assignee == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                <option value="couple" {% if t.current_assignee == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+              </select>
+              <button type="submit" class="btn btn-green btn-sm" style="min-height:44px;padding-inline:0.75rem;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                <span>Feita</span>
+              </button>
+            </form>
+            <button
+              type="button"
+              class="btn-icon"
+              style="min-width:44px;min-height:44px;"
+              @click="editing = !editing; confirmDel = false"
+              aria-label="Editar {{ t.title }}"
+              title="Editar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <form
+          x-show="editing"
+          x-cloak
+          hx-post="/casa/tarefas/{{ t.id }}"
+          hx-target="#house-tab-panel"
+          hx-swap="innerHTML"
+          style="padding-top:0.65rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:0.6rem;">
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Tarefa</label>
+              <input name="title" type="text" maxlength="80" required value="{{ t.title }}" class="field-input">
+            </div>
+            <div class="field">
+              <label class="field-label">Cômodo</label>
+              <select name="room" class="field-input">
+                {% for r in rooms %}
+                <option value="{{ r }}" {% if t.room == r %}selected{% endif %}>{{ r }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="life-grid-3">
+            <div class="field">
+              <label class="field-label">Frequência</label>
+              <select name="frequency" class="field-input">
+                {% for fkey, flbl in frequency_options %}
+                <option value="{{ fkey }}" {% if t.frequency == fkey %}selected{% endif %}>{{ flbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">Divisão</label>
+              <select name="assign_mode" class="field-input">
+                {% for mkey, mlbl in assign_mode_options %}
+                <option value="{{ mkey }}" {% if t.assign_mode == mkey %}selected{% endif %}>{{ mlbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label">Vez atual</label>
+              <select name="current_assignee" class="field-input">
+                <option value="p1" {% if t.current_assignee == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                <option value="p2" {% if t.current_assignee == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                <option value="couple" {% if t.current_assignee == 'couple' %}selected{% endif %}>{{ _couple }}</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label class="field-label">Tempo (min)</label>
+              <input name="effort_minutes" type="number" min="1" max="480" value="{{ t.effort_minutes }}" class="field-input tabular">
+            </div>
+            <div class="field">
+              <label class="field-label">Próxima data</label>
+              <input name="next_due_date" type="date" value="{{ t.next_due_date or '' }}" class="field-input tabular">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">Observações</label>
+            <input name="notes" type="text" maxlength="300" value="{{ t.notes }}" class="field-input">
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+            <div>
+              <button
+                type="button"
+                class="btn btn-red-soft btn-sm"
+                style="min-height:44px;"
+                x-show="!confirmDel"
+                @click="confirmDel = true">Excluir</button>
+              <span x-show="confirmDel" x-cloak style="display:inline-flex;align-items:center;gap:0.35rem;">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="min-height:44px;background:var(--red);color:#fff;"
+                  hx-delete="/casa/tarefas/{{ t.id }}"
+                  hx-params="none"
+                  hx-target="#house-tab-panel"
+                  hx-swap="innerHTML">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+              </span>
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="editing = false">Fechar</button>
+              <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;">Salvar</button>
+            </div>
+          </div>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhuma tarefa cadastrada ainda</strong>
+      <span>Adicione rotinas leves como trocar roupa de cama, regar plantas ou tirar o lixo.</span>
+    </div>
+    {% endif %}
+
+    {% if archived_tasks %}
+    <details style="margin-top:0.5rem;">
+      <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--ink-muted);min-height:44px;display:flex;align-items:center;">
+        Concluídas de vez ({{ archived_tasks|length }})
+      </summary>
+      <div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.4rem;">
+        {% for at in archived_tasks %}
+        <div class="task-row" style="opacity:0.82;">
+          <div style="min-width:0;flex:1;">
+            <span style="text-decoration:line-through;color:var(--ink-muted);font-weight:600;">{{ at.title }}</span>
+            <span class="text-muted tabular" style="font-size:0.78rem;display:block;">
+              {{ at.room }}{% if at.last_done_date_br %} · Feita em {{ at.last_done_date_br }}{% endif %}{% if at.last_done_by_label %} por {{ at.last_done_by_label }}{% endif %}
+            </span>
+          </div>
+          <div style="display:flex;gap:0.35rem;">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              style="min-height:44px;"
+              hx-post="/casa/tarefas/{{ at.id }}/reactivate"
+              hx-target="#house-tab-panel"
+              hx-swap="innerHTML">Reativar</button>
+            <button
+              type="button"
+              class="btn btn-red-soft btn-sm"
+              style="min-height:44px;"
+              hx-delete="/casa/tarefas/{{ at.id }}"
+              hx-params="none"
+              hx-target="#house-tab-panel"
+              hx-swap="innerHTML">Excluir</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </section>
+
+  <!-- Checklists reutilizaveis -->
+  <section class="life-card" x-data="{ showNewChecklist: false }">
+    <div class="life-card-head">
+      <div>
+        <h2 class="life-card-title">Checklists reutilizáveis</h2>
+        <p class="text-muted" style="margin:0.12rem 0 0;font-size:0.82rem;">
+          Listas para repetir quando precisar: faxina de sábado, receber visitas ou sair de viagem.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        style="min-height:44px;"
+        @click="showNewChecklist = !showNewChecklist">
+        <span x-text="showNewChecklist ? 'Fechar' : 'Nova checklist'">Nova checklist</span>
+      </button>
+    </div>
+
+    <form
+      x-show="showNewChecklist"
+      x-cloak
+      hx-post="/casa/checklists"
+      hx-target="#house-tab-panel"
+      hx-swap="innerHTML"
+      style="padding:0.9rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-soft);display:flex;flex-direction:column;gap:0.65rem;">
+      <div class="field-grid-2">
+        <div class="field">
+          <label class="field-label" for="cl-title">Título</label>
+          <input id="cl-title" name="title" type="text" maxlength="60" required class="field-input" placeholder="Ex: Receber visitas">
+        </div>
+        <div class="field">
+          <label class="field-label" for="cl-desc">Descrição (opcional)</label>
+          <input id="cl-desc" name="description" type="text" maxlength="200" class="field-input" placeholder="Ex: Checklist rápida antes da chegada">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="cl-items">Itens iniciais (um por linha)</label>
+        <textarea id="cl-items" name="initial_items" rows="3" class="field-input" placeholder="Toalhas limpas no banheiro&#10;Gelo no freezer&#10;Café e bolo prontos"></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+        <button type="button" class="btn btn-ghost" style="min-height:44px;" @click="showNewChecklist = false">Cancelar</button>
+        <button type="submit" class="btn btn-rose" style="min-height:44px;">Criar checklist</button>
+      </div>
+    </form>
+
+    {% if checklists %}
+    <div class="life-grid-2">
+      {% for cl in checklists %}
+      <article class="checklist-card" x-data="{ confirmDel: false }">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+          <div style="min-width:0;flex:1;">
+            <h3 style="margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--ink);">{{ cl.title }}</h3>
+            {% if cl.description %}
+            <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.8rem;">{{ cl.description }}</p>
+            {% endif %}
+          </div>
+          <span class="status-pill {% if cl.total_count > 0 and cl.done_count == cl.total_count %}is-green{% else %}is-muted{% endif %} tabular">
+            {{ cl.done_count }}/{{ cl.total_count }}
+          </span>
+        </div>
+
+        <div class="task-balance-bar" style="height:8px;">
+          <div style="width:{{ cl.progress_pct }}%;background:var(--green);transition:width 200ms ease;"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:0.35rem;">
+          {% for item in cl['items'] %}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.45rem;min-height:44px;padding:0.2rem 0.35rem;border-radius:var(--radius-sm);background:var(--surface-soft);">
+            <form hx-post="/casa/checklists/{{ cl.id }}/toggle-item" hx-target="#house-tab-panel" hx-swap="innerHTML" style="display:flex;align-items:center;gap:0.55rem;flex:1;min-width:0;">
+              <input type="hidden" name="item_id" value="{{ item.id }}">
+              <button
+                type="submit"
+                class="check-btn {% if item.done %}is-checked-income{% endif %}"
+                style="min-width:34px;min-height:34px;flex-shrink:0;"
+                aria-label="{% if item.done %}Desmarcar{% else %}Marcar{% endif %} {{ item.text }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+              <span style="font-size:0.86rem;word-break:break-word;{% if item.done %}text-decoration:line-through;color:var(--ink-muted);{% else %}color:var(--ink);{% endif %}">
+                {{ item.text }}
+              </span>
+            </form>
+            <form hx-post="/casa/checklists/{{ cl.id }}/delete-item" hx-target="#house-tab-panel" hx-swap="innerHTML">
+              <input type="hidden" name="item_id" value="{{ item.id }}">
+              <button type="submit" class="btn-icon danger" style="min-width:44px;min-height:44px;" aria-label="Remover {{ item.text }}" title="Remover item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </form>
+          </div>
+          {% else %}
+          <p class="text-muted" style="margin:0.2rem 0;font-size:0.82rem;">Nenhum item ainda. Adicione abaixo.</p>
+          {% endfor %}
+        </div>
+
+        <form hx-post="/casa/checklists/{{ cl.id }}/items" hx-target="#house-tab-panel" hx-swap="innerHTML" style="display:flex;gap:0.4rem;">
+          <input name="item_text" type="text" maxlength="120" required class="field-input" placeholder="Novo item..." aria-label="Adicionar item em {{ cl.title }}" style="min-height:44px;">
+          <button type="submit" class="btn btn-rose btn-sm" style="min-height:44px;white-space:nowrap;">Adicionar</button>
+        </form>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;padding-top:0.35rem;border-top:1px solid var(--border);">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            style="min-height:44px;"
+            hx-post="/casa/checklists/{{ cl.id }}/reset"
+            hx-target="#house-tab-panel"
+            hx-swap="innerHTML">Resetar itens</button>
+          <div>
+            <button type="button" class="btn btn-red-soft btn-sm" style="min-height:44px;" x-show="!confirmDel" @click="confirmDel = true">Excluir</button>
+            <span x-show="confirmDel" x-cloak style="display:inline-flex;gap:0.3rem;">
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="min-height:44px;background:var(--red);color:#fff;"
+                hx-delete="/casa/checklists/{{ cl.id }}"
+                hx-params="none"
+                hx-target="#house-tab-panel"
+                hx-swap="innerHTML">Confirmar</button>
+              <button type="button" class="btn btn-ghost btn-sm" style="min-height:44px;" @click="confirmDel = false">Não</button>
+            </span>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-zone">
+      <strong>Nenhuma checklist criada</strong>
+      <span>Crie uma lista reutilizável para não esquecer detalhes antes de viagens ou visitas.</span>
+    </div>
+    {% endif %}
+  </section>
+</div>
