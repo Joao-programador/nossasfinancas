@@ -1,0 +1,723 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+<div class="an-shell">
+  {% include "partials/app_header.html" %}
+
+  <main id="canvas" class="page-shell" style="padding-top:0.75rem;padding-bottom:5.5rem;">
+    <style>
+      .an-head-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+      }
+      .an-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+        line-height: 1.1;
+        color: var(--ink);
+      }
+      .an-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+      .an-grid {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .an-col-12 { grid-column: span 12; }
+      .an-col-8 { grid-column: span 8; }
+      .an-col-6 { grid-column: span 6; }
+      .an-col-4 { grid-column: span 4; }
+      .an-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.15rem 1.2rem;
+        box-shadow: var(--shadow-hub);
+        min-width: 0;
+      }
+      .an-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
+      }
+      .an-card-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        color: var(--ink);
+        line-height: 1.2;
+      }
+      .an-card-sub {
+        margin: 0.15rem 0 0;
+        font-size: 0.82rem;
+        color: var(--ink-muted);
+      }
+      .an-score-wrap {
+        display: flex;
+        align-items: center;
+        gap: 1.1rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.9rem;
+      }
+      .an-score-badge {
+        width: 82px;
+        height: 82px;
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border: 3px solid var(--border);
+        background: var(--surface-soft);
+        flex-shrink: 0;
+      }
+      .an-score-badge.is-good { border-color: var(--green); background: var(--green-tint); color: var(--green-dark); }
+      .an-score-badge.is-warn { border-color: var(--amber); background: var(--amber-tint); color: var(--amber-dark); }
+      .an-score-badge.is-alert { border-color: var(--red); background: var(--red-tint); color: var(--red-dark); }
+      .an-score-num { font-size: 1.65rem; font-weight: 800; line-height: 1; }
+      .an-score-den { font-size: 0.7rem; font-weight: 700; color: var(--ink-muted); }
+      .an-pillar-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      .an-pillar {
+        padding: 0.55rem 0.7rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+      }
+      .an-pillar-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.86rem;
+        font-weight: 700;
+      }
+      .an-track {
+        height: 7px;
+        border-radius: var(--radius-pill);
+        background: var(--surface-tint);
+        overflow: hidden;
+        margin: 0.35rem 0;
+      }
+      .an-fill { height: 100%; border-radius: var(--radius-pill); background: var(--rose-flow); }
+      .an-fill.is-good { background: var(--green-flow); }
+      .an-fill.is-warn { background: var(--amber); }
+      .an-fill.is-alert { background: var(--red-flow); }
+      .an-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: var(--radius-pill);
+        font-size: 0.76rem;
+        font-weight: 700;
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+        color: var(--ink-muted);
+      }
+      .an-pill.is-green { background: var(--green-tint); border-color: var(--green-border); color: var(--green-dark); }
+      .an-pill.is-rose { background: var(--rose-tint); border-color: var(--rose-border); color: var(--rose-dark); }
+      .an-pill.is-amber { background: var(--amber-tint); border-color: var(--amber-border); color: var(--amber-dark); }
+      .an-pill.is-red { background: var(--red-tint); border-color: var(--red-border); color: var(--red-dark); }
+      .an-empty {
+        padding: 0.9rem 1rem;
+        border-radius: var(--radius-md);
+        border: 1px dashed var(--border-strong);
+        background: var(--surface-soft);
+        font-size: 0.88rem;
+        color: var(--ink-muted);
+      }
+      .an-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .an-list-item {
+        padding: 0.6rem 0.75rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        font-size: 0.86rem;
+      }
+      .an-svg-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 0.25rem;
+      }
+      .an-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .an-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.84rem;
+      }
+      .an-table th, .an-table td {
+        padding: 0.5rem 0.45rem;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+      }
+      .an-table th.num, .an-table td.num { text-align: right; white-space: nowrap; }
+      .an-pomar-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 0.75rem;
+      }
+      .an-pomar-item {
+        padding: 0.75rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+        text-align: center;
+      }
+      .an-compare-form {
+        display: flex;
+        align-items: flex-end;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.85rem;
+      }
+      .an-kpi-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+        gap: 0.6rem;
+        margin-bottom: 0.85rem;
+      }
+      .an-kpi {
+        padding: 0.65rem 0.75rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+      }
+      .an-kpi-lbl { font-size: 0.75rem; color: var(--ink-muted); font-weight: 600; display: block; }
+      .an-kpi-val { font-size: 1.05rem; font-weight: 800; color: var(--ink); display: block; margin-top: 0.1rem; }
+      @media (max-width: 960px) {
+        .an-col-8, .an-col-6, .an-col-4 { grid-column: span 12; }
+      }
+      @media (max-width: 520px) {
+        .an-card { padding: 0.95rem 0.85rem; }
+        .an-actions .btn, .an-compare-form .btn, .an-compare-form input { min-height: 44px; }
+      }
+    </style>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+      <nav class="subtabs-bar" aria-label="Sub-abas de Finanças">
+        <a href="/financas?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_mes', 'Mês') }}</a>
+        <a href="/financas/fluxo?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_fluxo', 'Cartões & Fluxo') }}</a>
+        {% if (enabled_modules or {}).get('patrimonio', True) %}
+        <a href="/financas/patrimonio?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_patrimonio', 'Patrimônio') }}</a>
+        {% endif %}
+        <a href="/financas/analises?month={{ month }}" class="subtab-link is-active" aria-current="page">{{ _lbl.get('sub_fin_analises', 'Análises & Memórias') }}</a>
+      </nav>
+
+      <form method="get" action="/financas/analises" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+        <input type="hidden" name="span" value="{{ span }}">
+        <input type="hidden" name="year" value="{{ year }}">
+        <label for="an-month-pick" class="text-muted" style="font-size:0.78rem;font-weight:700;">Mês</label>
+        <input id="an-month-pick" type="month" name="month" value="{{ month }}" class="field-input tabular" style="min-height:36px;width:auto;">
+        <button type="submit" class="btn btn-outline btn-sm">Ir</button>
+      </form>
+    </div>
+
+    <div class="an-head-row">
+      <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+        {{ cherry_icon(26) }}
+        <div>
+          <h1 class="an-title">{{ _lbl.get('sub_fin_analises', 'Análises & Memórias') }}</h1>
+          <p class="an-card-sub">{{ month_label }} · inteligência local e visualizações de {{ settings.partner1_name }} e {{ settings.partner2_name }}.</p>
+        </div>
+      </div>
+
+      <div class="an-actions">
+        <button
+          type="button"
+          class="btn btn-rose btn-sm"
+          hx-get="/modal/simulator?month={{ month }}"
+          hx-target="#dialog-content"
+          hx-swap="innerHTML">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="20" x2="12" y2="10"></line>
+            <line x1="18" y1="20" x2="18" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="16"></line>
+          </svg>
+          <span>Simulador "E se?"</span>
+        </button>
+        <a href="/financas/retrospectiva?year={{ year }}" class="btn btn-outline btn-sm" style="text-decoration:none;">
+          Retrospectiva {{ year }}
+        </a>
+        <a href="/report/month.html?month={{ month }}" class="btn btn-ghost btn-sm" style="text-decoration:none;">
+          Exportar HTML do mês
+        </a>
+      </div>
+    </div>
+
+    <div class="an-grid">
+      {# 1. SAUDE FINANCEIRA (5 PILARES) #}
+      <section class="an-card an-col-8" aria-labelledby="health-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="health-heading" class="an-card-title">Saúde Financeira da Casa</h2>
+            <p class="an-card-sub">Score 0 a 100 com 5 pilares abertos e transparentes.</p>
+          </div>
+          <span class="an-pill {% if health.tone == 'good' %}is-green{% elif health.tone == 'warn' %}is-amber{% elif health.tone == 'alert' %}is-red{% endif %}">
+            {{ health.label }}
+          </span>
+        </div>
+
+        <div class="an-score-wrap">
+          <div class="an-score-badge {% if health.tone == 'good' %}is-good{% elif health.tone == 'warn' %}is-warn{% elif health.tone == 'alert' %}is-alert{% endif %}">
+            <span class="an-score-num tabular">{{ health.score }}</span>
+            <span class="an-score-den tabular">de 100</span>
+          </div>
+          <div style="flex:1;min-width:200px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.25rem;">
+              <strong style="font-size:0.88rem;">Termômetro da Reserva</strong>
+              <span class="tabular" style="font-size:0.84rem;font-weight:700;color:var(--green-dark);">
+                {{ health.reserve.months_covered }} / {{ health.reserve.target_months }} meses
+              </span>
+            </div>
+            <div class="an-track" style="height:10px;">
+              <div class="an-fill {% if health.reserve.thermometer_pct >= 100 %}is-good{% elif health.reserve.thermometer_pct >= 50 %}is-warn{% else %}is-alert{% endif %}" style="width:{{ '%.1f'|format(health.reserve.thermometer_pct) }}%;"></div>
+            </div>
+            <p class="an-card-sub tabular" style="margin-top:0.25rem;">
+              Reserva acumulada: <strong class="money-mask">{{ health.reserve.balance|brl }}</strong>
+              · custo essencial mensal: <strong class="money-mask">{{ health.reserve.essential_monthly|brl }}</strong>.
+            </p>
+          </div>
+        </div>
+
+        <div class="an-pillar-list">
+          {% for p in health.pillars %}
+          <div class="an-pillar">
+            <div class="an-pillar-top">
+              <span>{{ p.label }}</span>
+              <span class="tabular">{{ p.value_label }} · {{ p.score }}/{{ p.max_score }} pts</span>
+            </div>
+            <div class="an-track">
+              <div class="an-fill {% if p.status == 'good' %}is-good{% elif p.status == 'warn' %}is-warn{% elif p.status == 'alert' %}is-alert{% endif %}" style="width:{{ (p.score / p.max_score * 100)|round(1) }}%;"></div>
+            </div>
+            <div class="text-muted" style="font-size:0.78rem;">{{ p.detail }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      {# 2. POMAR GERAL DE OBJETIVOS #}
+      <section class="an-card an-col-4" aria-labelledby="pomar-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="pomar-heading" class="an-card-title">Pomar de Objetivos</h2>
+            <p class="an-card-sub">A cerejeira cresce conforme vocês poupam.</p>
+          </div>
+          <span class="an-pill is-rose tabular">{{ overall_pomar.goal_pct|pct }}</span>
+        </div>
+
+        <div style="text-align:center;padding:0.4rem 0;">
+          <svg viewBox="0 0 220 140" width="100%" style="max-width:250px;height:auto;" role="img" aria-label="Ilustração do galho de cerejeira em estágio {{ overall_pomar.stage_label }}">
+            <path d="{{ overall_pomar.branch_path }}" fill="none" stroke="#1b664a" stroke-width="4" stroke-linecap="round"></path>
+            {% if overall_pomar.show_sprout %}
+              <path d="M92 82 Q102 60 116 62 Q108 78 92 82 Z" fill="#2b8a65"></path>
+              <path d="M92 82 Q82 62 70 66 Q78 80 92 82 Z" fill="#389c74"></path>
+            {% endif %}
+            {% for lf in overall_pomar.leaves %}
+              <ellipse cx="{{ lf.cx }}" cy="{{ lf.cy }}" rx="{{ lf.rx }}" ry="{{ lf.ry }}" fill="{{ lf.color }}" transform="rotate({{ lf.rot }} {{ lf.cx }} {{ lf.cy }})"></ellipse>
+            {% endfor %}
+            {% for bl in overall_pomar.blossoms %}
+              <circle cx="{{ bl.x - 4 }}" cy="{{ bl.y - 2 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+              <circle cx="{{ bl.x + 4 }}" cy="{{ bl.y - 2 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+              <circle cx="{{ bl.x }}" cy="{{ bl.y + 4 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+              <circle cx="{{ bl.x }}" cy="{{ bl.y - 5 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+              <circle cx="{{ bl.x }}" cy="{{ bl.y }}" r="{{ bl.r * 0.3 }}" fill="{{ bl.core }}"></circle>
+            {% endfor %}
+            {% for ch in overall_pomar.cherries %}
+              <line x1="{{ ch.sx }}" y1="{{ ch.sy }}" x2="{{ ch.cx }}" y2="{{ ch.cy - ch.r + 1 }}" stroke="#1b664a" stroke-width="2" stroke-linecap="round"></line>
+              <circle cx="{{ ch.cx }}" cy="{{ ch.cy }}" r="{{ ch.r }}" fill="{{ ch.fill }}"></circle>
+              <path d="M{{ ch.cx - 3.5 }} {{ ch.cy - 3 }} A4 4 0 0 1 {{ ch.cx - 1 }} {{ ch.cy - 5 }}" stroke="#fcebed" stroke-width="1.6" fill="none" stroke-linecap="round"></path>
+            {% endfor %}
+          </svg>
+          <div style="font-family:var(--font-display);font-size:1.15rem;color:var(--rose-dark);margin-top:0.2rem;">{{ overall_pomar.stage_label }}</div>
+          <p class="an-card-sub">{{ overall_pomar.stage_desc }}</p>
+        </div>
+
+        {% if goal_pomars %}
+        <div style="display:flex;flex-direction:column;gap:0.45rem;margin-top:0.7rem;">
+          {% for gp in goal_pomars[:4] %}
+          <div class="an-list-item" style="align-items:center;">
+            <div style="min-width:0;flex:1;">
+              <strong style="display:block;">{{ gp.title }}</strong>
+              <span class="text-muted tabular" style="font-size:0.76rem;">
+                <span class="money-mask">{{ gp.current_saved|brl }}</span> de <span class="money-mask">{{ gp.target_amount|brl }}</span>
+              </span>
+            </div>
+            <span class="an-pill is-green tabular">{{ gp.spec.goal_pct|pct }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="an-empty" style="margin-top:0.6rem;">Crie um objetivo no painel do mês para ver o Pomar florescer.</div>
+        {% endif %}
+      </section>
+
+      {# 3. SANKEY BEZIER SVG #}
+      <section class="an-card an-col-12" aria-labelledby="sankey-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="sankey-heading" class="an-card-title">Fluxo do Dinheiro (Sankey)</h2>
+            <p class="an-card-sub">
+              {% if sankey.has_data %}{{ sankey.period_label }} · Rendas para Macrocategorias, Categorias e Destino.{% else %}Caminho do dinheiro ao longo do período escolhido.{% endif %}
+            </p>
+          </div>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            {% for opt in [1, 3, 6, 12] %}
+            <a href="/financas/analises?month={{ month }}&span={{ opt }}&year={{ year }}" class="btn btn-sm {% if span == opt %}btn-rose{% else %}btn-outline{% endif %}" style="text-decoration:none;">
+              {{ opt }}m
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+
+        {% if sankey.has_data %}
+        <div class="an-svg-scroll">
+          <svg viewBox="0 0 {{ sankey.width }} {{ sankey.height }}" width="100%" style="min-width:640px;height:auto;display:block;" role="img" aria-label="Diagrama Sankey de fluxo de renda para categorias, objetivos e sobra livre">
+            {% for h in sankey.headers %}
+            <text x="{{ h.x }}" y="14" text-anchor="middle" fill="#63464b" font-size="11" font-weight="700">{{ h.label }}</text>
+            {% endfor %}
+            {% for lk in sankey.links %}
+            <path d="{{ lk.d }}" fill="{{ lk.color }}" fill-opacity="{{ lk.opacity }}">
+              <title>{{ lk.title }}</title>
+            </path>
+            {% endfor %}
+            {% for n in sankey.nodes %}
+            <rect x="{{ n.x }}" y="{{ n.y }}" width="{{ n.w }}" height="{{ n.h }}" rx="4" fill="{{ n.color }}">
+              <title>{{ n.label }}: {{ n.value_compact }}</title>
+            </rect>
+            <text x="{{ n.text_x }}" y="{{ n.text_y }}" text-anchor="{{ n.text_anchor }}" dominant-baseline="middle" fill="#2a191c" font-size="11" font-weight="600">
+              {{ n.short_label }}
+            </text>
+            {% endfor %}
+          </svg>
+        </div>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:0.65rem;font-size:0.82rem;" class="tabular">
+          <span class="an-pill is-green">Entradas <span class="money-mask">{{ sankey.total_income|brl }}</span></span>
+          <span class="an-pill is-red">Saídas <span class="money-mask">{{ sankey.total_expenses|brl }}</span></span>
+          <span class="an-pill is-rose">Objetivos <span class="money-mask">{{ sankey.total_goals|brl }}</span></span>
+          <span class="an-pill">Livre <span class="money-mask">{{ sankey.total_free|brl }}</span></span>
+        </div>
+        {% else %}
+        <div class="an-empty">Adicione entradas e despesas neste período para desenhar o diagrama de fluxo.</div>
+        {% endif %}
+      </section>
+
+      {# 4. ANOMALIAS LOCAIS #}
+      <section class="an-card an-col-6" aria-labelledby="anomalies-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="anomalies-heading" class="an-card-title">Radar de Atenção</h2>
+            <p class="an-card-sub">Sinais detectados localmente sobre os últimos 6 meses.</p>
+          </div>
+          <span class="an-pill {% if anomalies.total_count > 0 %}is-amber{% else %}is-green{% endif %} tabular">
+            {{ anomalies.total_count }} sinal(is)
+          </span>
+        </div>
+
+        {% if not anomalies.has_sufficient_history %}
+        <div class="an-empty" style="margin-bottom:0.65rem;">
+          Histórico atual: {{ anomalies.history_months_found }} mês(es) anterior(es). Picos e altas consecutivas exigem pelo menos 3 meses anteriores.
+        </div>
+        {% endif %}
+
+        {% if anomalies.total_count > 0 %}
+        <ul class="an-list">
+          {% for sp in anomalies.category_spikes %}
+          <li class="an-list-item">
+            <div>
+              <strong>Pico em {{ sp.category }}</strong>
+              <div class="text-muted tabular" style="font-size:0.78rem;">
+                Mediana: <span class="money-mask">{{ sp.median|brl }}</span> ({{ sp.history_count }}m) · Atual: <span class="money-mask">{{ sp.current|brl }}</span>
+              </div>
+            </div>
+            <span class="an-pill is-red tabular">+{{ sp.pct_above|pct }}</span>
+          </li>
+          {% endfor %}
+          {% for ci in anomalies.consecutive_increases %}
+          <li class="an-list-item">
+            <div>
+              <strong>Alta seguida em {{ ci.category }}</strong>
+              <div class="text-muted tabular" style="font-size:0.78rem;">
+                Subiu por {{ ci.months_streak }} meses desde {{ ci.start_label }} (<span class="money-mask">{{ ci.start_value|brl }}</span> para <span class="money-mask">{{ ci.current_value|brl }}</span>)
+              </div>
+            </div>
+            <span class="an-pill is-amber tabular">+{{ ci.gain_pct|pct }}</span>
+          </li>
+          {% endfor %}
+          {% for dp in anomalies.duplicates %}
+          <li class="an-list-item">
+            <div>
+              <strong>Possível duplicidade em {{ dp.category }}</strong>
+              <div class="text-muted" style="font-size:0.78rem;">
+                {{ dp.title_a }} (dia {{ dp.day_a }}) e {{ dp.title_b }} (dia {{ dp.day_b }})
+              </div>
+            </div>
+            <span class="an-pill is-amber tabular money-mask">{{ dp.amount|brl }}</span>
+          </li>
+          {% endfor %}
+          {% for sub in anomalies.stale_subscriptions %}
+          <li class="an-list-item">
+            <div>
+              <strong>Assinatura sem revisão: {{ sub.title }}</strong>
+              <div class="text-muted tabular" style="font-size:0.78rem;">
+                Ativa há {{ sub.active_months }} meses (desde {{ sub.start_label }}) · <span class="money-mask">{{ sub.annual_amount|brl }}</span>/ano
+              </div>
+            </div>
+            <span class="an-pill is-rose tabular money-mask">{{ sub.amount|brl }}/m</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="an-empty">Nenhuma anomalia encontrada neste mês. Tudo tranquilo por aqui.</div>
+        {% endif %}
+      </section>
+
+      {# 5. INFLACAO PESSOAL + EFEITO CAFEZINHO #}
+      <section class="an-card an-col-6" aria-labelledby="inflation-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="inflation-heading" class="an-card-title">Inflação Pessoal &amp; Efeito Cafezinho</h2>
+            <p class="an-card-sub">Comparação de cesta local e pequenos gastos não essenciais.</p>
+          </div>
+        </div>
+
+        <h3 style="margin:0 0 0.45rem;font-size:0.9rem;color:var(--ink);">Inflação da casa</h3>
+        {% if inflation.has_data %}
+        <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.55rem;" class="tabular">
+          <span class="an-pill {% if (inflation.overall_6m_pct or 0) > 0 %}is-amber{% else %}is-green{% endif %}">
+            vs {{ inflation.ref_6m_label }}: {% if inflation.overall_6m_pct is not none %}{{ '%+.1f'|format(inflation.overall_6m_pct)|replace('.', ',') }}%{% else %}n/d{% endif %}
+          </span>
+          {% if inflation.overall_12m_pct is not none %}
+          <span class="an-pill {% if inflation.overall_12m_pct > 0 %}is-amber{% else %}is-green{% endif %}">
+            vs {{ inflation.ref_12m_label }} (12m): {{ '%+.1f'|format(inflation.overall_12m_pct)|replace('.', ',') }}%
+          </span>
+          {% endif %}
+        </div>
+        {% if inflation.top_increases %}
+        <ul class="an-list" style="margin-bottom:0.9rem;">
+          {% for it in inflation.top_increases %}
+          <li class="an-list-item">
+            <span>{{ it.category }}</span>
+            <span class="tabular" style="font-size:0.8rem;">
+              <span class="money-mask">{{ it.old_value|brl }}</span> para <strong class="money-mask">{{ it.current_value|brl }}</strong>
+              <span class="text-red" style="font-weight:700;"> (+{{ it.pct_change|pct }})</span>
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="an-empty" style="margin-bottom:0.9rem;">Nenhuma categoria subiu em relação a {{ inflation.ref_6m_label }}.</div>
+        {% endif %}
+        {% else %}
+        <div class="an-empty" style="margin-bottom:0.9rem;">{{ inflation.message }}</div>
+        {% endif %}
+
+        <h3 style="margin:0 0 0.45rem;font-size:0.9rem;color:var(--ink);">Efeito cafezinho (até <span class="money-mask">{{ cafezinho.max_ticket|brl }}</span>)</h3>
+        {% if cafezinho.has_data %}
+        <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.5rem;" class="tabular">
+          <span class="an-pill is-rose">{{ cafezinho.total_count }} gasto(s)</span>
+          <span class="an-pill is-amber"><span class="money-mask">{{ cafezinho.monthly_total|brl }}</span>/mês</span>
+          <span class="an-pill is-red"><span class="money-mask">{{ cafezinho.annual_total|brl }}</span>/ano</span>
+        </div>
+        <ul class="an-list">
+          {% for g in cafezinho.groups[:4] %}
+          <li class="an-list-item">
+            <div>
+              <strong>{{ g.category }}</strong>
+              <div class="text-muted tabular" style="font-size:0.76rem;">{{ g.count }}x · ticket médio <span class="money-mask">{{ g.avg_ticket|brl }}</span></div>
+            </div>
+            <span class="tabular" style="font-weight:700;">
+              <span class="money-mask">{{ g.monthly_total|brl }}</span>/m
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="an-empty">Nenhum gasto pequeno não essencial neste mês.</div>
+        {% endif %}
+      </section>
+
+      {# 6. HEATMAP 365 DIAS #}
+      <section class="an-card an-col-12" aria-labelledby="heatmap-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="heatmap-heading" class="an-card-title">Mapa de Gastos {{ heatmap.year }}</h2>
+            <p class="an-card-sub">
+              Escala creme, rosa e cereja. Dias Verdes (sem gasto variável supérfluo):
+              <strong class="tabular text-green">{{ heatmap.green_days }} de {{ heatmap.days_count }} ({{ heatmap.green_days_pct|pct }})</strong>.
+            </p>
+          </div>
+          <div style="display:flex;gap:0.35rem;align-items:center;">
+            <a href="/financas/analises?month={{ month }}&span={{ span }}&year={{ heatmap.year - 1 }}" class="btn btn-outline btn-sm" style="text-decoration:none;">{{ heatmap.year - 1 }}</a>
+            <a href="/financas/analises?month={{ month }}&span={{ span }}&year={{ heatmap.year + 1 }}" class="btn btn-outline btn-sm" style="text-decoration:none;">{{ heatmap.year + 1 }}</a>
+          </div>
+        </div>
+
+        <div class="an-svg-scroll">
+          <svg viewBox="0 0 {{ heatmap.width }} {{ heatmap.height }}" width="100%" style="min-width:640px;height:auto;display:block;" role="img" aria-label="Mapa de calor de gastos diários no ano de {{ heatmap.year }}">
+            {% for mm in heatmap.month_markers %}
+            <text x="{{ mm.x }}" y="14" fill="#63464b" font-size="10" font-weight="700">{{ mm.label }}</text>
+            {% endfor %}
+            {% for c in heatmap.cells %}
+            <rect x="{{ c.x }}" y="{{ c.y }}" width="10" height="10" rx="2" fill="{{ c.color }}" stroke="#e3c8c5" stroke-width="0.6">
+              <title>{{ c.label }}: {{ c.value|brl }}{% if c.is_green_day %} (Dia Verde){% endif %}</title>
+            </rect>
+            {% endfor %}
+          </svg>
+        </div>
+        {% if not heatmap.has_data %}
+        <div class="an-empty" style="margin-top:0.55rem;">Ainda não há despesas lançadas em {{ heatmap.year }}.</div>
+        {% endif %}
+      </section>
+
+      {# 7. EVOLUCAO POR CATEGORIA #}
+      <section class="an-card an-col-6" aria-labelledby="evo-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="evo-heading" class="an-card-title">Evolução por Categoria ({{ evolution.months_count }}m)</h2>
+            <p class="an-card-sub">Maiores categorias e média mensal no período.</p>
+          </div>
+        </div>
+        {% if evolution.has_data %}
+        <div class="an-table-wrap">
+          <table class="an-table">
+            <thead>
+              <tr>
+                <th>Categoria</th>
+                <th>Tendência</th>
+                <th class="num">Média/mês</th>
+                <th class="num">Último mês</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in evolution.rows %}
+              <tr>
+                <td><strong>{{ r.category }}</strong></td>
+                <td>
+                  <svg width="120" height="28" viewBox="0 0 120 28" aria-hidden="true">
+                    <polyline points="{{ r.spark_points }}" fill="none" stroke="#b5305e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                  </svg>
+                </td>
+                <td class="num tabular money-mask">{{ r.avg_monthly|brl }}</td>
+                <td class="num tabular money-mask">{{ r.last_month|brl }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="an-empty">Sem despesas suficientes para mostrar evolução por categoria.</div>
+        {% endif %}
+      </section>
+
+      {# 8. COMPARADOR DE DOIS MESES #}
+      <section id="compare-section" class="an-card an-col-6" aria-labelledby="cmp-heading">
+        <div class="an-card-head">
+          <div>
+            <h2 id="cmp-heading" class="an-card-title">Comparar Dois Meses</h2>
+            <p class="an-card-sub">Diferença por bolsos, poupança e categorias.</p>
+          </div>
+        </div>
+
+        <form method="get" action="/financas/analises/compare" class="an-compare-form">
+          <input type="hidden" name="span" value="{{ span }}">
+          <input type="hidden" name="year" value="{{ year }}">
+          <div>
+            <label for="cmp-a" class="text-muted" style="font-size:0.74rem;font-weight:700;display:block;">Mês A</label>
+            <input id="cmp-a" type="month" name="month_a" value="{{ month_a }}" class="field-input tabular" style="min-height:36px;">
+          </div>
+          <div>
+            <label for="cmp-b" class="text-muted" style="font-size:0.74rem;font-weight:700;display:block;">Mês B</label>
+            <input id="cmp-b" type="month" name="month_b" value="{{ month_b }}" class="field-input tabular" style="min-height:36px;">
+          </div>
+          <button type="submit" class="btn btn-rose btn-sm">Comparar</button>
+        </form>
+
+        <div class="an-kpi-row tabular">
+          <div class="an-kpi">
+            <span class="an-kpi-lbl">Entradas ({{ comparison.label_b }} vs {{ comparison.label_a }})</span>
+            <span class="an-kpi-val money-mask {% if comparison.summary.income.diff >= 0 %}text-green{% else %}text-red{% endif %}">{{ comparison.summary.income.diff|brl(true) }}</span>
+          </div>
+          <div class="an-kpi">
+            <span class="an-kpi-lbl">Saídas</span>
+            <span class="an-kpi-val money-mask {% if comparison.summary.expenses.diff <= 0 %}text-green{% else %}text-red{% endif %}">{{ comparison.summary.expenses.diff|brl(true) }}</span>
+          </div>
+          <div class="an-kpi">
+            <span class="an-kpi-lbl">Taxa poupança</span>
+            <span class="an-kpi-val">{{ '%+.1f'|format(comparison.summary.savings_rate.diff)|replace('.', ',') }} pp</span>
+          </div>
+          <div class="an-kpi">
+            <span class="an-kpi-lbl">Bolso {{ comparison.p1_name }}</span>
+            <span class="an-kpi-val money-mask">{{ comparison.summary.p1_leftover.diff|brl(true) }}</span>
+          </div>
+          <div class="an-kpi">
+            <span class="an-kpi-lbl">Bolso {{ comparison.p2_name }}</span>
+            <span class="an-kpi-val money-mask">{{ comparison.summary.p2_leftover.diff|brl(true) }}</span>
+          </div>
+        </div>
+
+        {% if comparison.categories %}
+        <div class="an-table-wrap">
+          <table class="an-table">
+            <thead>
+              <tr>
+                <th>Categoria</th>
+                <th class="num">{{ comparison.label_a }}</th>
+                <th class="num">{{ comparison.label_b }}</th>
+                <th class="num">Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for cat in comparison.categories[:8] %}
+              <tr>
+                <td>{{ cat.category }}</td>
+                <td class="num tabular money-mask">{{ cat.a_value|brl }}</td>
+                <td class="num tabular money-mask">{{ cat.b_value|brl }}</td>
+                <td class="num tabular money-mask {% if cat.diff > 0 %}text-red{% elif cat.diff < 0 %}text-green{% endif %}">{{ cat.diff|brl(true) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="an-empty">Sem despesas para comparar entre os dois meses.</div>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+
+  {% include "partials/mobile_bar.html" %}
+</div>
+{% endblock %}

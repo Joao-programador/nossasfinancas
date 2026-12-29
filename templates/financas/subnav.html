@@ -1,0 +1,119 @@
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _mods = enabled_modules if enabled_modules is defined and enabled_modules is mapping else {} %}
+{% set _m = month|default('') %}
+{% set _sub = financas_subtab|default('mes') %}
+{% set _qs = '?month=' ~ _m if _m else '' %}
+
+<div class="fin-subnav-wrap">
+  <nav class="subtabs-bar" aria-label="Seções de {{ _lbl.get('tab_financas', 'Finanças') }}">
+    <a
+      href="/financas{{ _qs }}"
+      class="subtab-link {% if _sub == 'mes' %}is-active{% endif %}"
+      {% if _sub == 'mes' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="18" rx="3"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>{{ _lbl.get('sub_fin_mes', 'Mês') }}</span>
+    </a>
+    <a
+      href="/financas/fluxo{{ _qs }}"
+      class="subtab-link {% if _sub == 'fluxo' %}is-active{% endif %}"
+      {% if _sub == 'fluxo' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="2.5"></rect>
+        <line x1="2" y1="10" x2="22" y2="10"></line>
+      </svg>
+      <span>{{ _lbl.get('sub_fin_fluxo', 'Cartões & Fluxo') }}</span>
+    </a>
+    {% if _mods.get('patrimonio', true) %}
+    <a
+      href="/financas/patrimonio{{ _qs }}"
+      class="subtab-link {% if _sub == 'patrimonio' %}is-active{% endif %}"
+      {% if _sub == 'patrimonio' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5"></path>
+        <path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"></path>
+        <path d="M9 20v-6h6v6"></path>
+      </svg>
+      <span>{{ _lbl.get('sub_fin_patrimonio', 'Patrimônio') }}</span>
+    </a>
+    {% endif %}
+    <a
+      href="/financas/analises{{ _qs }}"
+      class="subtab-link {% if _sub == 'analises' %}is-active{% endif %}"
+      {% if _sub == 'analises' %}aria-current="page"{% endif %}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="4 18 9 12 14 15 20 7"></polyline>
+        <line x1="4" y1="20" x2="20" y2="20"></line>
+      </svg>
+      <span>{{ _lbl.get('sub_fin_analises', 'Análises & Memórias') }}</span>
+    </a>
+  </nav>
+
+  <div class="fin-subnav-actions">
+    <a href="/financas/importar{{ _qs }}" class="btn btn-outline btn-sm fin-subnav-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <span>Importar</span>
+    </a>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm fin-subnav-btn"
+      hx-get="/modal/simulator{{ _qs }}"
+      hx-target="#dialog-content"
+      hx-swap="innerHTML">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"></path>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      <span>Simular "E se?"</span>
+    </button>
+  </div>
+</div>
+
+<style>
+  .fin-subnav-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding-top: 0.7rem;
+    margin-bottom: 0.65rem;
+  }
+  .fin-subnav-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .fin-subnav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+  @media (max-width: 639px) {
+    .fin-subnav-wrap {
+      align-items: stretch;
+    }
+    .fin-subnav-actions {
+      width: 100%;
+    }
+    .fin-subnav-btn {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-height: 44px;
+    }
+    .fin-subnav-wrap .subtab-link {
+      min-height: 44px;
+    }
+  }
+</style>

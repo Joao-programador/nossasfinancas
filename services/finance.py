@@ -34,6 +34,7 @@ from repositories.notes import fetch_notes
 from repositories.settings import get_effective_split, get_settings, parse_enabled_modules
 from repositories.settlements import fetch_settlements_before_month, fetch_settlements_for_month
 from services.alerts import count_active_alerts
+from services.intelligence import build_pomar_svg_spec
 from services.formatting import (
     amount_to_input,
     current_month_str,
@@ -1268,6 +1269,7 @@ def build_workspace_context(
         "goals_saved_overall": goals_saved_overall,
         "goals_target_overall": goals_target_overall,
         "goals_overall_pct": goals_overall_pct,
+        "pomar_svg": build_pomar_svg_spec(goals_overall_pct) if goals else None,
         "goals_pct_income": goals_pct_income,
         "goals_surplus_pct": goals_surplus_pct,
         "goals_flow_width": goals_flow_width,

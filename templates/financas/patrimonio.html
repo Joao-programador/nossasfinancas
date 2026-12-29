@@ -1,0 +1,1447 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% block body %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+
+<style>
+  .wealth-shell {
+    position: relative;
+    z-index: 1;
+    padding-bottom: 5rem;
+  }
+  .wealth-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-top: 0.75rem;
+  }
+  .wealth-month-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.2rem 0.35rem;
+  }
+  .wealth-month-label {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 0 0.45rem;
+    white-space: nowrap;
+  }
+  .wealth-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin: 1rem 0 1rem;
+  }
+  .wealth-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.1;
+    color: var(--ink);
+  }
+  .wealth-sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.86rem;
+    color: var(--ink-muted);
+  }
+  .wealth-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+  }
+  .wealth-kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--shadow-hub);
+    min-width: 0;
+  }
+  .wealth-kpi.is-nw {
+    border-color: var(--rose-border);
+    background: linear-gradient(180deg, var(--surface) 0%, var(--rose-tint) 160%);
+  }
+  .wealth-kpi-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+  .wealth-kpi-val {
+    margin-top: 0.35rem;
+    font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+    font-weight: 700;
+    line-height: 1.15;
+    word-break: break-word;
+  }
+  .wealth-kpi-meta {
+    margin-top: 0.25rem;
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+  .wealth-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.1rem;
+    box-shadow: var(--shadow-hub);
+    margin-bottom: 1rem;
+  }
+  .wealth-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+  }
+  .wealth-card-title {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-display);
+    font-size: 1.28rem;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+  .wealth-evo-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  .wealth-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .wealth-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .wealth-item {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 0.8rem 0.9rem;
+    min-width: 0;
+  }
+  .wealth-item.has-diff {
+    border-color: var(--amber-border);
+    background: var(--amber-tint);
+  }
+  .wealth-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+  .wealth-item-name {
+    font-weight: 700;
+    font-size: 0.96rem;
+    color: var(--ink);
+  }
+  .wealth-item-meta {
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    margin-top: 0.12rem;
+  }
+  .wealth-item-amount {
+    font-weight: 700;
+    font-size: 1.05rem;
+    text-align: right;
+  }
+  .wealth-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.55rem;
+  }
+  .wealth-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.14rem 0.5rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-muted);
+  }
+  .wealth-badge.is-green {
+    color: var(--green-dark);
+    background: var(--green-tint);
+    border-color: var(--green-border);
+  }
+  .wealth-badge.is-amber {
+    color: var(--amber-dark);
+    background: var(--amber-tint);
+    border-color: var(--amber-border);
+  }
+  .wealth-badge.is-rose {
+    color: var(--rose-dark);
+    background: var(--rose-tint);
+    border-color: var(--rose-border);
+  }
+  .wealth-badge.is-red {
+    color: var(--red-dark);
+    background: var(--red-tint);
+    border-color: var(--red-border);
+  }
+  .wealth-form-box {
+    background: var(--surface);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 0.85rem;
+    margin-top: 0.7rem;
+  }
+  .wealth-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 0.6rem;
+    align-items: end;
+  }
+  .wealth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    min-width: 0;
+  }
+  .wealth-field label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .wealth-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.82rem;
+    color: var(--ink);
+    padding-top: 0.25rem;
+  }
+  .wealth-checkbox-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+  }
+  .wealth-progress {
+    width: 100%;
+    height: 8px;
+    background: var(--surface-tint);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    margin-top: 0.45rem;
+  }
+  .wealth-progress-bar {
+    height: 100%;
+    background: var(--green);
+    border-radius: var(--radius-pill);
+  }
+  .wealth-progress-bar.is-rose {
+    background: var(--rose);
+  }
+  .wealth-sim-result {
+    margin-top: 0.7rem;
+    background: var(--surface);
+    border: 1px solid var(--rose-border);
+    border-radius: var(--radius-md);
+    padding: 0.8rem;
+  }
+  .wealth-sim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.6rem;
+    font-size: 0.88rem;
+    color: var(--ink);
+  }
+  .wealth-sim-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .wealth-sim-card {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.75rem;
+  }
+  .wealth-sim-card.is-selected {
+    border-color: var(--green-border);
+    background: var(--green-tint);
+  }
+  .wealth-sim-card-title {
+    font-weight: 700;
+    font-size: 0.82rem;
+    color: var(--ink);
+    margin-bottom: 0.35rem;
+  }
+  .wealth-sim-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    padding: 0.16rem 0;
+  }
+  .wealth-sim-chart-wrap {
+    margin-top: 0.6rem;
+  }
+  .wealth-sim-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .wealth-sim-legend {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    margin-top: 0.25rem;
+  }
+  .wealth-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    vertical-align: middle;
+    margin-right: 0.2rem;
+  }
+  .wealth-dot.is-red { background: var(--red); }
+  .wealth-dot.is-green { background: var(--green); }
+  .wealth-alloc-row {
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .wealth-alloc-row:last-child {
+    border-bottom: none;
+  }
+  .wealth-alloc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.84rem;
+  }
+  .wealth-empty {
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+    padding: 0.75rem;
+    background: var(--surface-soft);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+  }
+  .wealth-fi-result {
+    margin-top: 0.75rem;
+    background: var(--green-tint);
+    border: 1px solid var(--green-border);
+    border-radius: var(--radius-md);
+    padding: 0.85rem;
+  }
+  .wealth-fi-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .wealth-milestones {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+    gap: 0.45rem;
+    margin-top: 0.7rem;
+  }
+  .wealth-milestone {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.45rem 0.55rem;
+    text-align: center;
+    font-size: 0.76rem;
+  }
+  .wealth-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.83rem;
+    color: var(--rose-dark);
+    padding: 0.35rem 0;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .wealth-details summary::-webkit-details-marker {
+    display: none;
+  }
+  .wealth-transfer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 900px) {
+    .wealth-grid-2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 720px) {
+    .wealth-kpi-grid,
+    .wealth-sim-grid,
+    .wealth-fi-kpis {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .wealth-shell .btn,
+    .wealth-shell .btn-icon,
+    .wealth-shell .subtab-link,
+    .wealth-shell .field-input,
+    .wealth-details summary {
+      min-height: 44px;
+    }
+    .wealth-shell .btn-icon {
+      min-width: 44px;
+    }
+  }
+</style>
+
+<div id="patrimonio-workspace" class="wealth-shell">
+  {% include "partials/app_header.html" %}
+
+  <main id="canvas" class="page-shell">
+    <div class="wealth-top-row">
+      <nav class="subtabs-bar" aria-label="Sub-abas de Finanças">
+        <a href="/financas?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_mes', 'Mês') }}</a>
+        <a href="/financas/fluxo?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_fluxo', 'Cartões & Fluxo') }}</a>
+        <a href="/financas/patrimonio?month={{ month }}" class="subtab-link is-active" aria-current="page">{{ _lbl.get('sub_fin_patrimonio', 'Patrimônio') }}</a>
+        <a href="/financas/analises?month={{ month }}" class="subtab-link">{{ _lbl.get('sub_fin_analises', 'Análises & Memórias') }}</a>
+      </nav>
+
+      <div class="wealth-month-nav" aria-label="Navegar mês de referência">
+        <a href="/financas/patrimonio?month={{ prev_month }}" class="btn-icon" aria-label="Mês anterior">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </a>
+        <span class="wealth-month-label tabular">{{ month_label }}</span>
+        <a href="/financas/patrimonio?month={{ next_month }}" class="btn-icon" aria-label="Próximo mês">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </a>
+        {% if not is_current_month %}
+        <a href="/financas/patrimonio?month={{ current_month }}" class="btn btn-sm btn-ghost">Hoje</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if error_msg %}
+    <div class="error-banner" role="alert" style="margin-top:0.8rem;">
+      <span>{{ error_msg }}</span>
+      <button type="button" class="btn btn-sm btn-red-soft" onclick="this.closest('.error-banner').remove()">Fechar</button>
+    </div>
+    {% endif %}
+
+    <header class="wealth-head">
+      <div style="display:flex;align-items:center;gap:0.6rem;min-width:0;">
+        {{ cherry_icon(28, "", sway=false) }}
+        <div style="min-width:0;">
+          <h1 class="wealth-title">{{ _lbl.get('sub_fin_patrimonio', 'Patrimônio') }}</h1>
+          <p class="wealth-sub">
+            Contas, transferências neutras, dívidas (Price/SAC) e investimentos de {{ _p1 }} e {{ _p2 }}.
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <!-- 3 KPIs principais -->
+    <section class="wealth-kpi-grid" aria-label="Resumo patrimonial">
+      <article class="wealth-kpi">
+        <div class="wealth-kpi-label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+            <polyline points="17 6 23 6 23 12"></polyline>
+          </svg>
+          <span>Total Ativos</span>
+        </div>
+        <div class="wealth-kpi-val text-green tabular money-mask">{{ total_assets|brl }}</div>
+        <div class="wealth-kpi-meta tabular">
+          Contas: <span class="money-mask">{{ accounts_total_nw|brl }}</span> | Investimentos: <span class="money-mask">{{ investments_dash.total_balance|brl }}</span>
+        </div>
+      </article>
+
+      <article class="wealth-kpi">
+        <div class="wealth-kpi-label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline>
+            <polyline points="17 18 23 18 23 12"></polyline>
+          </svg>
+          <span>Total Dívidas</span>
+        </div>
+        <div class="wealth-kpi-val text-red tabular money-mask">{{ total_debts|brl }}</div>
+        <div class="wealth-kpi-meta tabular">
+          {{ debts|length }} contrato(s) acompanhado(s)
+        </div>
+      </article>
+
+      <article class="wealth-kpi is-nw">
+        <div class="wealth-kpi-label">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+          <span>Patrimônio Líquido</span>
+        </div>
+        <div class="wealth-kpi-val tabular money-mask {% if net_worth >= 0 %}text-rose{% else %}text-red{% endif %}">
+          {{ net_worth|brl }}
+        </div>
+        <div class="wealth-kpi-meta tabular">
+          Variação 6 meses: <span class="money-mask {% if nw_delta >= 0 %}text-green{% else %}text-red{% endif %}">{{ nw_delta|brl(show_sign=true) }}</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- Gráfico SVG Evolução mensal do PL -->
+    <section class="wealth-card" aria-labelledby="nw-evo-heading">
+      <div class="wealth-card-head">
+        <h2 id="nw-evo-heading" class="wealth-card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18"></path>
+            <path d="M7 15l4-4 3 3 6-7"></path>
+          </svg>
+          <span>Evolução mensal do Patrimônio Líquido</span>
+        </h2>
+        <span class="wealth-badge tabular">
+          Máx: <span class="money-mask">{{ nw_svg.max_val|brl }}</span> | Mín: <span class="money-mask">{{ nw_svg.min_val|brl }}</span>
+        </span>
+      </div>
+
+      <svg viewBox="0 0 {{ nw_svg.width }} {{ nw_svg.height }}" class="wealth-evo-svg" role="img" aria-label="Gráfico de linha da evolução mensal do patrimônio líquido nos últimos 6 meses">
+        <defs>
+          <linearGradient id="nw-area-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--rose)" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="var(--rose)" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        {% if nw_svg.zero_y is not none %}
+        <line x1="18" y1="{{ nw_svg.zero_y }}" x2="{{ nw_svg.width - 18 }}" y2="{{ nw_svg.zero_y }}" stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="4 4"/>
+        {% endif %}
+        {% if nw_svg.area_path %}
+        <path d="{{ nw_svg.area_path }}" fill="url(#nw-area-grad)"/>
+        {% endif %}
+        {% if nw_svg.polyline %}
+        <polyline points="{{ nw_svg.polyline }}" fill="none" stroke="var(--rose)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        {% endif %}
+        {% for pt in nw_svg.points %}
+        <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="4.5" fill="var(--surface)" stroke="var(--rose)" stroke-width="2.4"/>
+        <text x="{{ pt.x }}" y="{{ nw_svg.height - 8 }}" text-anchor="middle" font-size="11" fill="var(--ink-muted)" font-family="var(--font-sans)">{{ pt.label }}</text>
+        {% endfor %}
+      </svg>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:0.4rem;margin-top:0.55rem;">
+        {% for pt in nw_series %}
+        <div class="wealth-milestone tabular">
+          <div class="text-muted">{{ pt.label }}</div>
+          <div class="money-mask {% if pt.net_worth >= 0 %}text-ink{% else %}text-red{% endif %}" style="font-weight:700;">{{ pt.net_worth|brl_compact }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Bloco Contas e Transferências -->
+    <section class="wealth-card" aria-labelledby="accounts-heading">
+      <div class="wealth-card-head">
+        <h2 id="accounts-heading" class="wealth-card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <line x1="2" y1="10" x2="22" y2="10"></line>
+          </svg>
+          <span>Contas &amp; Transferências</span>
+        </h2>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <span class="wealth-badge is-green tabular">Líquido: <span class="money-mask">{{ accounts_total_liquid|brl }}</span></span>
+          {% if accounts_diff_count > 0 %}
+          <span class="wealth-badge is-amber tabular">{{ accounts_diff_count }} diferença(s) de conciliação</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="wealth-grid-2">
+        <!-- Lista e gestão de contas -->
+        <div>
+          {% if accounts %}
+          <ul class="wealth-list">
+            {% for acc in accounts %}
+            <li class="wealth-item {% if acc.has_reconciliation_diff %}has-diff{% endif %}">
+              <div class="wealth-item-top">
+                <div style="min-width:0;">
+                  <div class="wealth-item-name">{{ acc.name }}</div>
+                  <div class="wealth-item-meta tabular">
+                    {{ acc.type_label }} | {{ acc.owner_label }}
+                    {% if not acc.include_in_net_worth %} | Fora do PL{% endif %}
+                    {% if not acc.is_liquid %} | Não líquida{% endif %}
+                  </div>
+                </div>
+                <div class="wealth-item-amount tabular">
+                  <div class="money-mask {% if acc.computed_balance >= 0 %}text-green{% else %}text-red{% endif %}">
+                    {{ acc.computed_balance|brl }}
+                  </div>
+                  <div class="wealth-item-meta">Saldo calculado</div>
+                </div>
+              </div>
+
+              <div class="wealth-item-meta tabular" style="margin-top:0.4rem;">
+                Inicial <span class="money-mask">{{ acc.initial_balance|brl }}</span>
+                | Entradas <span class="text-green money-mask">+{{ acc.linked_income|brl }}</span>
+                | Saídas <span class="text-red money-mask">-{{ acc.linked_expense|brl }}</span>
+                | Transf. <span class="money-mask">{{ (acc.transfers_in - acc.transfers_out)|brl(show_sign=true) }}</span>
+              </div>
+
+              {% if acc.reconciled_balance is not none %}
+              <div style="margin-top:0.45rem;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span class="wealth-badge tabular {% if acc.has_reconciliation_diff %}is-amber{% else %}is-green{% endif %}">
+                  Conciliado ({{ acc.reconciled_date }}): <span class="money-mask">{{ acc.reconciled_balance|brl }}</span>
+                  {% if acc.has_reconciliation_diff %}
+                  | Diferença: <span class="money-mask">{{ acc.reconciled_diff|brl(show_sign=true) }}</span>
+                  {% else %}
+                  | OK
+                  {% endif %}
+                </span>
+              </div>
+              {% endif %}
+
+              <div class="wealth-actions">
+                <details class="wealth-details">
+                  <summary>Conciliar</summary>
+                  <form
+                    class="wealth-form-box"
+                    hx-post="/accounts/{{ acc.id }}/reconcile"
+                    hx-target="#patrimonio-workspace"
+                    hx-select="#patrimonio-workspace"
+                    hx-swap="outerHTML">
+                    <input type="hidden" name="month" value="{{ month }}">
+                    <div class="wealth-form-grid">
+                      <div class="wealth-field">
+                        <label for="rec-bal-{{ acc.id }}">Saldo no extrato</label>
+                        <input id="rec-bal-{{ acc.id }}" name="reconciled_balance" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00" value="{{ ('%.2f'|format(acc.reconciled_balance))|replace('.', ',') if acc.reconciled_balance is not none else ('%.2f'|format(acc.computed_balance))|replace('.', ',') }}" required>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="rec-date-{{ acc.id }}">Data</label>
+                        <input id="rec-date-{{ acc.id }}" name="reconciled_date" type="date" class="field-input" value="{{ acc.reconciled_date or today_iso }}" required>
+                      </div>
+                      <button type="submit" class="btn btn-green btn-sm">Salvar conciliação</button>
+                    </div>
+                  </form>
+                </details>
+
+                <details class="wealth-details">
+                  <summary>Editar</summary>
+                  <form
+                    class="wealth-form-box"
+                    hx-post="/accounts/{{ acc.id }}"
+                    hx-target="#patrimonio-workspace"
+                    hx-select="#patrimonio-workspace"
+                    hx-swap="outerHTML">
+                    <input type="hidden" name="month" value="{{ month }}">
+                    <div class="wealth-form-grid">
+                      <div class="wealth-field">
+                        <label for="acc-name-{{ acc.id }}">Nome</label>
+                        <input id="acc-name-{{ acc.id }}" name="name" type="text" maxlength="60" class="field-input" value="{{ acc.name }}" required>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="acc-type-{{ acc.id }}">Tipo</label>
+                        <select id="acc-type-{{ acc.id }}" name="account_type" class="field-input">
+                          {% for tk, tl in account_type_labels.items() %}
+                          <option value="{{ tk }}" {% if acc.account_type == tk %}selected{% endif %}>{{ tl }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="acc-owner-{{ acc.id }}">Titular</label>
+                        <select id="acc-owner-{{ acc.id }}" name="owner" class="field-input">
+                          <option value="couple" {% if acc.owner == 'couple' %}selected{% endif %}>Casal</option>
+                          <option value="p1" {% if acc.owner == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                          <option value="p2" {% if acc.owner == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                        </select>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="acc-init-{{ acc.id }}">Saldo inicial</label>
+                        <input id="acc-init-{{ acc.id }}" name="initial_balance" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(acc.initial_balance))|replace('.', ',') }}" required>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="acc-date-{{ acc.id }}">Data inicial</label>
+                        <input id="acc-date-{{ acc.id }}" name="initial_date" type="date" class="field-input" value="{{ acc.initial_date }}" required>
+                      </div>
+                    </div>
+                    <div class="wealth-checkbox-row">
+                      <label><input type="checkbox" name="is_liquid" value="1" {% if acc.is_liquid %}checked{% endif %}> Líquida</label>
+                      <label><input type="checkbox" name="include_in_net_worth" value="1" {% if acc.include_in_net_worth %}checked{% endif %}> Somar no PL</label>
+                    </div>
+                    <div style="display:flex;gap:0.45rem;margin-top:0.55rem;flex-wrap:wrap;">
+                      <button type="submit" class="btn btn-rose btn-sm">Atualizar conta</button>
+                      <button
+                        type="button"
+                        class="btn btn-red-soft btn-sm"
+                        hx-delete="/accounts/{{ acc.id }}?month={{ month }}"
+                        hx-params="none"
+                        hx-confirm="Excluir a conta {{ acc.name }}?"
+                        hx-target="#patrimonio-workspace"
+                        hx-select="#patrimonio-workspace"
+                        hx-swap="outerHTML">Excluir</button>
+                    </div>
+                  </form>
+                </details>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="wealth-empty">Nenhuma conta cadastrada ainda. Adicione a primeira conta abaixo para começar a acompanhar saldos e conciliação.</div>
+          {% endif %}
+
+          <details class="wealth-details" style="margin-top:0.65rem;" {% if not accounts %}open{% endif %}>
+            <summary>+ Nova conta</summary>
+            <form
+              class="wealth-form-box"
+              hx-post="/accounts"
+              hx-target="#patrimonio-workspace"
+              hx-select="#patrimonio-workspace"
+              hx-swap="outerHTML">
+              <input type="hidden" name="month" value="{{ month }}">
+              <div class="wealth-form-grid">
+                <div class="wealth-field">
+                  <label for="new-acc-name">Nome da conta</label>
+                  <input id="new-acc-name" name="name" type="text" maxlength="60" class="field-input" placeholder="Ex.: Conta Conjunta" required>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-acc-type">Tipo</label>
+                  <select id="new-acc-type" name="account_type" class="field-input">
+                    {% for tk, tl in account_type_labels.items() %}
+                    <option value="{{ tk }}">{{ tl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-acc-owner">Titular</label>
+                  <select id="new-acc-owner" name="owner" class="field-input">
+                    <option value="couple">Casal</option>
+                    <option value="p1">{{ _p1 }}</option>
+                    <option value="p2">{{ _p2 }}</option>
+                  </select>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-acc-init">Saldo inicial (R$)</label>
+                  <input id="new-acc-init" name="initial_balance" type="text" inputmode="decimal" class="field-input tabular" value="0,00" required>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-acc-date">Data inicial</label>
+                  <input id="new-acc-date" name="initial_date" type="date" class="field-input" value="{{ today_iso }}" required>
+                </div>
+              </div>
+              <div class="wealth-checkbox-row">
+                <label><input type="checkbox" name="is_liquid" value="1" checked> Líquida</label>
+                <label><input type="checkbox" name="include_in_net_worth" value="1" checked> Somar no PL</label>
+              </div>
+              <div style="margin-top:0.55rem;">
+                <button type="submit" class="btn btn-green btn-sm">Adicionar conta</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
+        <!-- Transferências neutras -->
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;margin-bottom:0.5rem;">
+            <strong style="font-size:0.9rem;">Transferências em {{ month_label }}</strong>
+            <span class="wealth-badge is-rose">Neutra no PL</span>
+          </div>
+
+          {% if accounts|length >= 2 %}
+          <form
+            class="wealth-form-box"
+            style="margin-top:0;margin-bottom:0.75rem;"
+            hx-post="/transfers"
+            hx-target="#patrimonio-workspace"
+            hx-select="#patrimonio-workspace"
+            hx-swap="outerHTML">
+            <input type="hidden" name="month" value="{{ month }}">
+            <div class="wealth-form-grid">
+              <div class="wealth-field">
+                <label for="tr-from">De</label>
+                <select id="tr-from" name="from_account_id" class="field-input" required>
+                  {% for acc in accounts %}
+                  <option value="{{ acc.id }}">{{ acc.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="wealth-field">
+                <label for="tr-to">Para</label>
+                <select id="tr-to" name="to_account_id" class="field-input" required>
+                  {% for acc in accounts %}
+                  <option value="{{ acc.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ acc.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="wealth-field">
+                <label for="tr-amt">Valor (R$)</label>
+                <input id="tr-amt" name="amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="500,00" required>
+              </div>
+              <div class="wealth-field">
+                <label for="tr-date">Data</label>
+                <input id="tr-date" name="transfer_date" type="date" class="field-input" value="{{ today_iso }}" required>
+              </div>
+              <div class="wealth-field" style="grid-column:1 / -1;">
+                <label for="tr-note">Observação (opcional)</label>
+                <input id="tr-note" name="note" type="text" maxlength="140" class="field-input" placeholder="Ex.: Aporte para conta conjunta">
+              </div>
+            </div>
+            <div style="margin-top:0.55rem;">
+              <button type="submit" class="btn btn-rose btn-sm">Registrar transferência</button>
+            </div>
+          </form>
+          {% else %}
+          <div class="wealth-empty" style="margin-bottom:0.75rem;">Cadastre pelo menos duas contas para registrar transferências entre elas.</div>
+          {% endif %}
+
+          {% if transfers %}
+          <div style="display:flex;flex-direction:column;gap:0.45rem;">
+            {% for tr in transfers %}
+            <div class="wealth-transfer-row tabular">
+              <div style="min-width:0;flex:1;">
+                <strong>{{ tr.from_account_name }}</strong>
+                <span class="text-muted"> para </span>
+                <strong>{{ tr.to_account_name }}</strong>
+                <div class="text-muted" style="font-size:0.74rem;">
+                  {{ tr.transfer_date }}{% if tr.note %} | {{ tr.note }}{% endif %}
+                </div>
+              </div>
+              <span class="money-mask" style="font-weight:700;">{{ tr.amount|brl }}</span>
+              <button
+                type="button"
+                class="btn-icon danger"
+                aria-label="Remover transferência de {{ tr.from_account_name }} para {{ tr.to_account_name }}"
+                hx-delete="/transfers/{{ tr.id }}?month={{ month }}"
+                hx-params="none"
+                hx-confirm="Remover esta transferência?"
+                hx-target="#patrimonio-workspace"
+                hx-select="#patrimonio-workspace"
+                hx-swap="outerHTML">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14H6L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                </svg>
+              </button>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="wealth-empty">Nenhuma transferência registrada neste mês.</div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <!-- Bloco Dívidas Price/SAC + Simulador -->
+    <section class="wealth-card" aria-labelledby="debts-heading">
+      <div class="wealth-card-head">
+        <h2 id="debts-heading" class="wealth-card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v20"></path>
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+          </svg>
+          <span>Dívidas &amp; Simulador Price / SAC</span>
+        </h2>
+        <span class="wealth-badge is-red tabular">Saldo total: <span class="money-mask">{{ total_debts|brl }}</span></span>
+      </div>
+
+      {% if debts %}
+      <ul class="wealth-list">
+        {% for d in debts %}
+        <li class="wealth-item">
+          <div class="wealth-item-top">
+            <div style="min-width:0;">
+              <div class="wealth-item-name">{{ d.title }}</div>
+              <div class="wealth-item-meta tabular">
+                {{ d.system_label }} | {{ d.owner_label }} | {{ d.remaining_months }} meses restantes
+                | {{ ('%.2f'|format(d.annual_rate_pct))|replace('.', ',') }}% a.a.
+                ({{ ('%.4f'|format(d.monthly_rate_pct))|replace('.', ',') }}% a.m.)
+              </div>
+              {% if d.linked_entry_title %}
+              <div class="wealth-item-meta">Parcela vinculada: {{ d.linked_entry_title }}</div>
+              {% endif %}
+            </div>
+            <div class="wealth-item-amount tabular">
+              <div class="money-mask text-red">{{ d.current_balance|brl }}</div>
+              <div class="wealth-item-meta">
+                1a parcela est.: <span class="money-mask">{{ d.current_installment|brl }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="wealth-progress" aria-label="{{ d.paid_pct|pct }} quitado">
+            <div class="wealth-progress-bar" style="width:{{ d.paid_pct }}%;"></div>
+          </div>
+          <div class="wealth-item-meta tabular" style="display:flex;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem;">
+            <span>{{ d.paid_pct|pct }} amortizado (inicial <span class="money-mask">{{ d.principal_initial|brl }}</span>)</span>
+            <span>Juros projetados: <span class="money-mask">{{ d.projected_interest|brl }}</span></span>
+          </div>
+
+          <!-- Simulador inline -->
+          <form
+            class="wealth-form-box"
+            hx-post="/debts/{{ d.id }}/simulate"
+            hx-target="#sim-result-{{ d.id }}"
+            hx-swap="innerHTML">
+            <div class="wealth-form-grid">
+              <div class="wealth-field">
+                <label for="sim-extra-{{ d.id }}">Amortização extra (R$)</label>
+                <input id="sim-extra-{{ d.id }}" name="extra_amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="5.000,00" value="1.000,00" required>
+              </div>
+              <div class="wealth-field">
+                <label for="sim-mode-{{ d.id }}">Destacar modo</label>
+                <select id="sim-mode-{{ d.id }}" name="mode" class="field-input">
+                  <option value="term">Reduzir prazo</option>
+                  <option value="installment">Reduzir parcela</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-outline btn-sm">Simular economia</button>
+              <button
+                type="submit"
+                class="btn btn-green btn-sm"
+                hx-post="/debts/{{ d.id }}/amortize"
+                hx-include="closest form"
+                hx-target="#patrimonio-workspace"
+                hx-select="#patrimonio-workspace"
+                hx-swap="outerHTML"
+                hx-confirm="Registrar esta amortização extra em {{ d.title }}?">
+                Registrar amortização
+              </button>
+            </div>
+            <input type="hidden" name="month" value="{{ month }}">
+          </form>
+          <div id="sim-result-{{ d.id }}"></div>
+
+          {% if d.amortizations %}
+          <div style="margin-top:0.55rem;font-size:0.78rem;" class="tabular">
+            <strong>Histórico de amortizações:</strong>
+            {% for am in d.amortizations[:5] %}
+            <span class="wealth-badge is-green" style="margin:0.15rem 0.2rem 0 0;">
+              {{ am.month }}: <span class="money-mask">{{ am.extra_amount|brl }}</span>
+              ({{ 'prazo' if am.mode == 'term' else 'parcela' }}, econ. <span class="money-mask">{{ am.interest_saved|brl }}</span>)
+            </span>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="wealth-actions">
+            <details class="wealth-details">
+              <summary>Editar dívida</summary>
+              <form
+                class="wealth-form-box"
+                hx-post="/debts/{{ d.id }}"
+                hx-target="#patrimonio-workspace"
+                hx-select="#patrimonio-workspace"
+                hx-swap="outerHTML">
+                <input type="hidden" name="month" value="{{ month }}">
+                <div class="wealth-form-grid">
+                  <div class="wealth-field">
+                    <label for="debt-title-{{ d.id }}">Título</label>
+                    <input id="debt-title-{{ d.id }}" name="title" type="text" maxlength="80" class="field-input" value="{{ d.title }}" required>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-sys-{{ d.id }}">Sistema</label>
+                    <select id="debt-sys-{{ d.id }}" name="system" class="field-input">
+                      {% for sk, sl in debt_system_labels.items() %}
+                      <option value="{{ sk }}" {% if d.system == sk %}selected{% endif %}>{{ sl }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-owner-{{ d.id }}">Responsável</label>
+                    <select id="debt-owner-{{ d.id }}" name="owner" class="field-input">
+                      <option value="couple" {% if d.owner == 'couple' %}selected{% endif %}>Casal</option>
+                      <option value="p1" {% if d.owner == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                      <option value="p2" {% if d.owner == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                    </select>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-init-{{ d.id }}">Valor inicial</label>
+                    <input id="debt-init-{{ d.id }}" name="principal_initial" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(d.principal_initial))|replace('.', ',') }}" required>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-bal-{{ d.id }}">Saldo atual</label>
+                    <input id="debt-bal-{{ d.id }}" name="current_balance" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(d.current_balance))|replace('.', ',') }}" required>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-rate-{{ d.id }}">Taxa anual (%)</label>
+                    <input id="debt-rate-{{ d.id }}" name="annual_rate_pct" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(d.annual_rate_pct))|replace('.', ',') }}" required>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-rem-{{ d.id }}">Meses restantes</label>
+                    <input id="debt-rem-{{ d.id }}" name="remaining_months" type="number" min="0" max="600" class="field-input tabular" value="{{ d.remaining_months }}" required>
+                  </div>
+                  <div class="wealth-field">
+                    <label for="debt-entry-{{ d.id }}">Despesa vinculada</label>
+                    <select id="debt-entry-{{ d.id }}" name="linked_entry_id" class="field-input">
+                      <option value="">Nenhuma</option>
+                      {% for eo in expense_options %}
+                      <option value="{{ eo.id }}" {% if d.linked_entry_id == eo.id %}selected{% endif %}>{{ eo.title }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+                <div style="display:flex;gap:0.45rem;margin-top:0.55rem;flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-rose btn-sm">Salvar dívida</button>
+                  <button
+                    type="button"
+                    class="btn btn-red-soft btn-sm"
+                    hx-delete="/debts/{{ d.id }}?month={{ month }}"
+                    hx-params="none"
+                    hx-confirm="Excluir a dívida {{ d.title }}?"
+                    hx-target="#patrimonio-workspace"
+                    hx-select="#patrimonio-workspace"
+                    hx-swap="outerHTML">Excluir</button>
+                </div>
+              </form>
+            </details>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="wealth-empty">Nenhuma dívida cadastrada. Financiamentos, empréstimos e consórcios podem ser simulados aqui com comparação exata Price/SAC.</div>
+      {% endif %}
+
+      <details class="wealth-details" style="margin-top:0.65rem;">
+        <summary>+ Nova dívida</summary>
+        <form
+          class="wealth-form-box"
+          hx-post="/debts"
+          hx-target="#patrimonio-workspace"
+          hx-select="#patrimonio-workspace"
+          hx-swap="outerHTML">
+          <input type="hidden" name="month" value="{{ month }}">
+          <div class="wealth-form-grid">
+            <div class="wealth-field">
+              <label for="new-debt-title">Nome da dívida</label>
+              <input id="new-debt-title" name="title" type="text" maxlength="80" class="field-input" placeholder="Ex.: Financiamento apto" required>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-sys">Sistema</label>
+              <select id="new-debt-sys" name="system" class="field-input">
+                {% for sk, sl in debt_system_labels.items() %}
+                <option value="{{ sk }}">{{ sl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-owner">Responsável</label>
+              <select id="new-debt-owner" name="owner" class="field-input">
+                <option value="couple">Casal</option>
+                <option value="p1">{{ _p1 }}</option>
+                <option value="p2">{{ _p2 }}</option>
+              </select>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-init">Valor inicial (R$)</label>
+              <input id="new-debt-init" name="principal_initial" type="text" inputmode="decimal" class="field-input tabular" placeholder="100.000,00" required>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-bal">Saldo atual (opcional)</label>
+              <input id="new-debt-bal" name="current_balance" type="text" inputmode="decimal" class="field-input tabular" placeholder="Igual ao inicial">
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-rate">Taxa anual efetiva (%)</label>
+              <input id="new-debt-rate" name="annual_rate_pct" type="text" inputmode="decimal" class="field-input tabular" value="10,00" required>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-rem">Meses restantes</label>
+              <input id="new-debt-rem" name="remaining_months" type="number" min="0" max="600" class="field-input tabular" value="120" required>
+            </div>
+            <div class="wealth-field">
+              <label for="new-debt-entry">Despesa vinculada</label>
+              <select id="new-debt-entry" name="linked_entry_id" class="field-input">
+                <option value="">Nenhuma</option>
+                {% for eo in expense_options %}
+                <option value="{{ eo.id }}">{{ eo.title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:0.55rem;">
+            <button type="submit" class="btn btn-rose btn-sm">Adicionar dívida</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <!-- Bloco Investimentos + Rebalanceamento -->
+    <section class="wealth-card" aria-labelledby="investments-heading">
+      <div class="wealth-card-head">
+        <h2 id="investments-heading" class="wealth-card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3 3"></path>
+          </svg>
+          <span>Investimentos &amp; Rebalanceamento</span>
+        </h2>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;" class="tabular">
+          <span class="wealth-badge is-green">Total: <span class="money-mask">{{ investments_dash.total_balance|brl }}</span></span>
+          <span class="wealth-badge">Aporte mês: <span class="money-mask">{{ investments_dash.total_net_contribution|brl(show_sign=true) }}</span></span>
+          <span class="wealth-badge {% if investments_dash.total_auto_yield >= 0 %}is-green{% else %}is-red{% endif %}">
+            Rend. auto: <span class="money-mask">{{ investments_dash.total_auto_yield|brl(show_sign=true) }}</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="wealth-grid-2">
+        <div>
+          {% if investments_dash['items'] %}
+          <ul class="wealth-list">
+            {% for inv in investments_dash['items'] %}
+            <li class="wealth-item">
+              <div class="wealth-item-top">
+                <div style="min-width:0;">
+                  <div class="wealth-item-name">{{ inv.name }}</div>
+                  <div class="wealth-item-meta tabular">
+                    {{ inv.asset_class_label }} | {{ inv.owner_label }}
+                    {% if inv.rate_label %} | {{ inv.rate_label }}{% endif %}
+                    {% if inv.linked_goal_title %} | Objetivo: {{ inv.linked_goal_title }}{% endif %}
+                  </div>
+                </div>
+                <div class="wealth-item-amount tabular">
+                  <div class="money-mask text-green">{{ inv.current_balance|brl }}</div>
+                  <div class="wealth-item-meta">Real {{ inv.actual_alloc_pct|pct }} | Meta {{ inv.target_alloc_pct|pct }}</div>
+                </div>
+              </div>
+
+              <div class="wealth-item-meta tabular" style="margin-top:0.35rem;">
+                Anterior: <span class="money-mask">{{ inv.prev_balance|brl }}</span>
+                | Aporte líq.: <span class="money-mask">{{ inv.net_contribution|brl(show_sign=true) }}</span>
+                | Rendimento: <strong class="money-mask {% if inv.auto_yield >= 0 %}text-green{% else %}text-red{% endif %}">{{ inv.auto_yield|brl(show_sign=true) }}</strong>
+              </div>
+
+              <div class="wealth-actions">
+                <details class="wealth-details">
+                  <summary>Atualizar posição ({{ month_label_short }})</summary>
+                  <form
+                    class="wealth-form-box"
+                    hx-post="/investments/{{ inv.id }}/snapshot"
+                    hx-target="#patrimonio-workspace"
+                    hx-select="#patrimonio-workspace"
+                    hx-swap="outerHTML">
+                    <input type="hidden" name="month" value="{{ month }}">
+                    <input type="hidden" name="snapshot_month" value="{{ month }}">
+                    <div class="wealth-form-grid">
+                      <div class="wealth-field">
+                        <label for="snap-bal-{{ inv.id }}">Saldo no fim do mês</label>
+                        <input id="snap-bal-{{ inv.id }}" name="balance" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(inv.current_balance))|replace('.', ',') }}" required>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="snap-contrib-{{ inv.id }}">Aporte líquido (- resgate)</label>
+                        <input id="snap-contrib-{{ inv.id }}" name="net_contribution" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(inv.net_contribution))|replace('.', ',') }}" required>
+                      </div>
+                      <button type="submit" class="btn btn-green btn-sm">Salvar posição</button>
+                    </div>
+                  </form>
+                </details>
+
+                <details class="wealth-details">
+                  <summary>Editar</summary>
+                  <form
+                    class="wealth-form-box"
+                    hx-post="/investments/{{ inv.id }}"
+                    hx-target="#patrimonio-workspace"
+                    hx-select="#patrimonio-workspace"
+                    hx-swap="outerHTML">
+                    <input type="hidden" name="month" value="{{ month }}">
+                    <div class="wealth-form-grid">
+                      <div class="wealth-field">
+                        <label for="inv-name-{{ inv.id }}">Nome</label>
+                        <input id="inv-name-{{ inv.id }}" name="name" type="text" maxlength="80" class="field-input" value="{{ inv.name }}" required>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="inv-cls-{{ inv.id }}">Classe</label>
+                        <select id="inv-cls-{{ inv.id }}" name="asset_class" class="field-input">
+                          {% for ck, cl in asset_class_labels.items() %}
+                          <option value="{{ ck }}" {% if inv.asset_class == ck %}selected{% endif %}>{{ cl }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="inv-owner-{{ inv.id }}">Titular</label>
+                        <select id="inv-owner-{{ inv.id }}" name="owner" class="field-input">
+                          <option value="couple" {% if inv.owner == 'couple' %}selected{% endif %}>Casal</option>
+                          <option value="p1" {% if inv.owner == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                          <option value="p2" {% if inv.owner == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                        </select>
+                      </div>
+                      <div class="wealth-field">
+                        <label for="inv-target-{{ inv.id }}">Meta (%)</label>
+                        <input id="inv-target-{{ inv.id }}" name="target_alloc_pct" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.1f'|format(inv.target_alloc_pct))|replace('.', ',') }}">
+                      </div>
+                      <div class="wealth-field">
+                        <label for="inv-rate-{{ inv.id }}">Taxa / indexador</label>
+                        <input id="inv-rate-{{ inv.id }}" name="rate_label" type="text" maxlength="60" class="field-input" value="{{ inv.rate_label }}">
+                      </div>
+                      <div class="wealth-field">
+                        <label for="inv-goal-{{ inv.id }}">Objetivo vinculado</label>
+                        <select id="inv-goal-{{ inv.id }}" name="linked_goal_id" class="field-input">
+                          <option value="">Nenhum</option>
+                          {% for g in goals_options %}
+                          <option value="{{ g.id }}" {% if inv.linked_goal_id == g.id %}selected{% endif %}>{{ g.title }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:0.45rem;margin-top:0.55rem;flex-wrap:wrap;">
+                      <button type="submit" class="btn btn-rose btn-sm">Atualizar</button>
+                      <button
+                        type="button"
+                        class="btn btn-red-soft btn-sm"
+                        hx-delete="/investments/{{ inv.id }}?month={{ month }}"
+                        hx-params="none"
+                        hx-confirm="Excluir {{ inv.name }} e seu histórico?"
+                        hx-target="#patrimonio-workspace"
+                        hx-select="#patrimonio-workspace"
+                        hx-swap="outerHTML">Excluir</button>
+                    </div>
+                  </form>
+                </details>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="wealth-empty">Nenhum investimento cadastrado. Adicione suas aplicações abaixo para acompanhar rendimento automático e rebalanceamento por classe.</div>
+          {% endif %}
+
+          <details class="wealth-details" style="margin-top:0.65rem;" {% if not investments_dash['items'] %}open{% endif %}>
+            <summary>+ Novo investimento</summary>
+            <form
+              class="wealth-form-box"
+              hx-post="/investments"
+              hx-target="#patrimonio-workspace"
+              hx-select="#patrimonio-workspace"
+              hx-swap="outerHTML">
+              <input type="hidden" name="month" value="{{ month }}">
+              <div class="wealth-form-grid">
+                <div class="wealth-field">
+                  <label for="new-inv-name">Nome</label>
+                  <input id="new-inv-name" name="name" type="text" maxlength="80" class="field-input" placeholder="Ex.: Tesouro Selic 2029" required>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-cls">Classe</label>
+                  <select id="new-inv-cls" name="asset_class" class="field-input">
+                    {% for ck, cl in asset_class_labels.items() %}
+                    <option value="{{ ck }}">{{ cl }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-owner">Titular</label>
+                  <select id="new-inv-owner" name="owner" class="field-input">
+                    <option value="couple">Casal</option>
+                    <option value="p1">{{ _p1 }}</option>
+                    <option value="p2">{{ _p2 }}</option>
+                  </select>
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-target">Meta (%)</label>
+                  <input id="new-inv-target" name="target_alloc_pct" type="text" inputmode="decimal" class="field-input tabular" value="0">
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-bal">Saldo inicial (R$)</label>
+                  <input id="new-inv-bal" name="initial_balance" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-rate">Taxa / indexador</label>
+                  <input id="new-inv-rate" name="rate_label" type="text" maxlength="60" class="field-input" placeholder="Ex.: 100% CDI">
+                </div>
+                <div class="wealth-field">
+                  <label for="new-inv-goal">Objetivo vinculado</label>
+                  <select id="new-inv-goal" name="linked_goal_id" class="field-input">
+                    <option value="">Nenhum</option>
+                    {% for g in goals_options %}
+                    <option value="{{ g.id }}">{{ g.title }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div style="margin-top:0.55rem;">
+                <button type="submit" class="btn btn-green btn-sm">Adicionar investimento</button>
+              </div>
+            </form>
+          </details>
+        </div>
+
+        <!-- Alocação por classe e rebalanceamento -->
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;margin-bottom:0.5rem;">
+            <strong style="font-size:0.9rem;">Alocação e rebalanceamento</strong>
+            <span class="wealth-badge tabular">Soma metas: {{ investments_dash.total_target_pct|pct }}</span>
+          </div>
+
+          {% if investments_dash.by_class %}
+          <div style="background:var(--surface-soft);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.75rem 0.9rem;">
+            {% for cls in investments_dash.by_class %}
+            <div class="wealth-alloc-row">
+              <div class="wealth-alloc-top tabular">
+                <strong style="color:var(--ink);">{{ cls.label }}</strong>
+                <span>
+                  <span class="money-mask">{{ cls.current_balance|brl }}</span>
+                  | Real <strong>{{ cls.actual_pct|pct }}</strong>
+                  / Meta {{ cls.target_pct|pct }}
+                </span>
+              </div>
+              <div class="wealth-progress">
+                <div class="wealth-progress-bar is-rose" style="width:{{ [cls.actual_pct, 100]|min }}%;background:{{ cls.color }};"></div>
+              </div>
+              {% if cls.target_pct > 0 %}
+              <div class="wealth-item-meta tabular" style="margin-top:0.25rem;">
+                {% if cls.rebalance_diff > 0 %}
+                <span class="text-green">Faltam <strong class="money-mask">{{ cls.rebalance_diff|brl }}</strong> para atingir a meta</span>
+                {% elif cls.rebalance_diff < 0 %}
+                <span class="text-amber"><strong class="money-mask">{{ cls.rebalance_diff|abs|brl }}</strong> acima da meta</span>
+                {% else %}
+                <span class="text-green">Alinhado com a meta</span>
+                {% endif %}
+              </div>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="wealth-empty">As metas de alocação por classe aparecerão aqui assim que houver investimentos cadastrados.</div>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    <!-- Calculadora simples de Independência Financeira (100% offline) -->
+    <section id="fi-calc-box" class="wealth-card" aria-labelledby="fi-heading">
+      <div class="wealth-card-head">
+        <h2 id="fi-heading" class="wealth-card-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20V10"></path>
+            <path d="M18 20V4"></path>
+            <path d="M6 20v-4"></path>
+          </svg>
+          <span>Calculadora de Independência Financeira</span>
+        </h2>
+        <span class="wealth-badge is-rose">Offline | Juros compostos</span>
+      </div>
+
+      <form
+        hx-get="/financas/patrimonio"
+        hx-target="#fi-calc-box"
+        hx-select="#fi-calc-box"
+        hx-swap="outerHTML">
+        <input type="hidden" name="month" value="{{ month }}">
+        <div class="wealth-form-grid">
+          <div class="wealth-field">
+            <label for="fi-assets">Patrimônio atual (R$)</label>
+            <input id="fi-assets" name="fi_assets" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(fi_calc.current_assets))|replace('.', ',') }}" required>
+          </div>
+          <div class="wealth-field">
+            <label for="fi-contrib">Aporte mensal (R$)</label>
+            <input id="fi-contrib" name="fi_contrib" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(fi_calc.monthly_contribution))|replace('.', ',') }}" required>
+          </div>
+          <div class="wealth-field">
+            <label for="fi-rate">Juro real anual (%)</label>
+            <input id="fi-rate" name="fi_rate" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.1f'|format(fi_calc.annual_real_rate_pct))|replace('.', ',') }}" required>
+          </div>
+          <div class="wealth-field">
+            <label for="fi-expense">Gasto mensal alvo (R$)</label>
+            <input id="fi-expense" name="fi_expense" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.2f'|format(fi_calc.target_monthly_expense))|replace('.', ',') }}" required>
+          </div>
+          <div class="wealth-field">
+            <label for="fi-swr">Taxa de retirada (%)</label>
+            <input id="fi-swr" name="fi_swr" type="text" inputmode="decimal" class="field-input tabular" value="{{ ('%.1f'|format(fi_calc.withdrawal_rate_pct))|replace('.', ',') }}" required>
+          </div>
+          <button type="submit" class="btn btn-rose btn-sm">Calcular projeção</button>
+        </div>
+      </form>
+
+      <div class="wealth-fi-result">
+        <div class="wealth-fi-kpis tabular">
+          <div>
+            <div class="wealth-item-meta">Meta de independência</div>
+            <div class="money-mask text-green" style="font-size:1.25rem;font-weight:700;">{{ fi_calc.fi_number|brl }}</div>
+          </div>
+          <div>
+            <div class="wealth-item-meta">Renda passiva hoje</div>
+            <div class="money-mask" style="font-size:1.25rem;font-weight:700;color:var(--ink);">{{ fi_calc.passive_income_now|brl }}/mês</div>
+          </div>
+          <div>
+            <div class="wealth-item-meta">Tempo estimado</div>
+            <div style="font-size:1.25rem;font-weight:700;color:var(--rose-dark);">
+              {% if fi_calc.reached %}
+              Meta atingida
+              {% elif fi_calc.achievable %}
+              {{ ('%.1f'|format(fi_calc.years_to_fi))|replace('.', ',') }} anos ({{ fi_calc.months_to_fi }} m)
+              {% else %}
+              Mais de 50 anos
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="wealth-progress" aria-label="{{ fi_calc.progress_pct|pct }} da meta IF">
+          <div class="wealth-progress-bar" style="width:{{ fi_calc.progress_pct }}%;"></div>
+        </div>
+        <div class="wealth-item-meta tabular" style="margin-top:0.25rem;">Progresso atual: {{ fi_calc.progress_pct|pct }}</div>
+
+        <div class="wealth-milestones tabular">
+          {% for ms in fi_calc.milestones %}
+          <div class="wealth-milestone">
+            <div class="text-muted">{{ ms.year }} anos</div>
+            <div class="money-mask" style="font-weight:700;color:var(--ink);">{{ ms.balance|brl_compact }}</div>
+            <div class="money-mask text-green" style="font-size:0.7rem;">{{ ms.passive_monthly|brl_compact }}/m</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  {% include "partials/mobile_bar.html" %}
+</div>
+{% endblock %}

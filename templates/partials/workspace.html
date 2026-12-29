@@ -8,16 +8,9 @@
     <button type="button" class="btn btn-sm btn-ghost" onclick="this.closest('.global-notice-banner').remove()">Fechar</button>
   </div>
   {% endif %}
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;flex-wrap:wrap;padding-top:0.7rem;">
-    <nav class="subtabs-bar" aria-label="Sub-abas de Finanças">
-      <a href="/financas?month={{ month }}" class="subtab-link is-active">Mês</a>
-      <a href="/financas/fluxo?month={{ month }}" class="subtab-link">Cartões &amp; Fluxo</a>
-      {% if (enabled_modules or {}).get('patrimonio', True) %}
-      <a href="/financas/patrimonio?month={{ month }}" class="subtab-link">Patrimônio</a>
-      {% endif %}
-      <a href="/financas/analises?month={{ month }}" class="subtab-link">Análises &amp; Memórias</a>
-    </nav>
-    <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+  {% set financas_subtab = 'mes' %}
+  {% include "financas/subnav.html" %}
+  <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.4rem;flex-wrap:wrap;padding-bottom:0.35rem;">
       {% if month_closure and month_closure.is_locked %}
       <span class="closure-seal" title="Mês selado em {{ month_closure.closed_at }}">
         {{ cherry_icon(14) }}
@@ -48,7 +41,6 @@
         hx-swap="innerHTML">
         + Lançar
       </button>
-    </div>
   </div>
   {# ===================================================
      SECAO 1: CANVAS VISUAL DE FLUXO
@@ -908,6 +900,29 @@
           {% endif %}
         </span>
       </div>
+      {% if pomar_svg %}
+      <div class="pomar-strip" style="display:flex;align-items:center;gap:0.85rem;margin-top:0.65rem;padding-top:0.65rem;border-top:1px dashed var(--border);flex-wrap:wrap;">
+        <svg viewBox="0 0 230 132" width="160" height="92" role="img" aria-label="Pomar dos objetivos: {{ pomar_svg.stage_label }} ({{ pomar_svg.goal_pct }}%)" style="flex-shrink:0;">
+          <path d="{{ pomar_svg.branch_path }}" fill="none" stroke="#6c5145" stroke-width="4.5" stroke-linecap="round"></path>
+          {% for lf in pomar_svg.leaves %}
+          <ellipse cx="{{ lf.cx }}" cy="{{ lf.cy }}" rx="{{ lf.rx }}" ry="{{ lf.ry }}" fill="{{ lf.color }}" transform="rotate({{ lf.rot }} {{ lf.cx }} {{ lf.cy }})"></ellipse>
+          {% endfor %}
+          {% for bl in pomar_svg.blossoms %}
+          <circle cx="{{ bl.x }}" cy="{{ bl.y }}" r="{{ bl.r }}" fill="{{ bl.petal }}" stroke="{{ bl.core }}" stroke-width="0.9"></circle>
+          <circle cx="{{ bl.x }}" cy="{{ bl.y }}" r="2.2" fill="{{ bl.core }}"></circle>
+          {% endfor %}
+          {% for ch in pomar_svg.cherries %}
+          <line x1="{{ ch.sx }}" y1="{{ ch.sy }}" x2="{{ ch.cx }}" y2="{{ ch.cy - ch.r + 1 }}" stroke="#2b8a65" stroke-width="1.6"></line>
+          <circle cx="{{ ch.cx }}" cy="{{ ch.cy }}" r="{{ ch.r }}" fill="{{ ch.fill }}"></circle>
+          <circle cx="{{ ch.cx - 2.6 }}" cy="{{ ch.cy - 2.6 }}" r="2" fill="#fbeaf0" opacity="0.65"></circle>
+          {% endfor %}
+        </svg>
+        <div style="min-width:0;flex:1;">
+          <strong style="display:block;font-size:0.86rem;color:var(--ink);">Pomar dos sonhos: {{ pomar_svg.stage_label }}</strong>
+          <span class="text-muted" style="font-size:0.8rem;">{{ pomar_svg.stage_desc }}</span>
+        </div>
+      </div>
+      {% endif %}
     </div>
 
     <div class="goals-grid">

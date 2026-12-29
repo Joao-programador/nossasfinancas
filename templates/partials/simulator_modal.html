@@ -1,0 +1,265 @@
+<div
+  x-data="{
+    scenario: '{{ scenario }}',
+    pkgKey: '{{ form.package|default('morar_juntos') }}'
+  }">
+  <div class="dialog-head">
+    <div>
+      <h2 id="dialog-title" class="dialog-title">Simulador &quot;E se?&quot;</h2>
+      <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.8rem;">100% em memória. Nada é gravado no banco.</p>
+    </div>
+    <button type="button" class="btn-icon" onclick="closeAppDialog()" aria-label="Fechar simulador">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+
+  {% if error_message %}
+  <div class="error-banner" role="alert" style="margin-bottom:0.75rem;">
+    <span>{{ error_message }}</span>
+  </div>
+  {% endif %}
+
+  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+    {% set tabs = [
+      ('installment', 'Compra parcelada'),
+      ('boost_goals', '+R$ nos objetivos'),
+      ('income_drop', 'Queda de renda'),
+      ('split_compare', 'Comparar divisão'),
+      ('life_phase', 'Fase de vida')
+    ] %}
+    {% for key, lbl in tabs %}
+    <button
+      type="button"
+      class="btn btn-sm"
+      :class="scenario === '{{ key }}' ? 'btn-rose' : 'btn-outline'"
+      @click="scenario = '{{ key }}'">
+      {{ lbl }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <form
+    hx-post="/simulator/run"
+    hx-target="#dialog-content"
+    hx-swap="innerHTML"
+    style="display:flex;flex-direction:column;gap:0.75rem;">
+    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="scenario" :value="scenario">
+
+    {# 1. COMPRA PARCELADA #}
+    <div x-show="scenario === 'installment'" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.6rem;">
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Valor total (R$)
+        <input name="amount" type="text" inputmode="decimal" value="{{ form.amount }}" class="field-input tabular">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Parcelas (1 a 72)
+        <input name="installments" type="number" min="1" max="72" value="{{ form.installments }}" class="field-input tabular">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Quem paga
+        <select name="owner" class="field-input">
+          <option value="couple" {% if form.owner == 'couple' %}selected{% endif %}>Casal</option>
+          <option value="p1" {% if form.owner == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if form.owner == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Categoria (teto)
+        <select name="category" class="field-input">
+          <option value="">Sem checar teto</option>
+          {% for c in categories %}
+          <option value="{{ c.name }}" {% if form.category == c.name %}selected{% endif %}>{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    {# 2. ACELERAR OBJETIVOS #}
+    <div x-show="scenario === 'boost_goals'" x-cloak>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;max-width:240px;">
+        Aporte extra mensal (R$)
+        <input name="extra_monthly" type="text" inputmode="decimal" value="{{ form.extra_monthly }}" class="field-input tabular">
+      </label>
+    </div>
+
+    {# 3. QUEDA DE RENDA #}
+    <div x-show="scenario === 'income_drop'" x-cloak style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Pessoa afetada
+        <select name="partner" class="field-input">
+          <option value="p1" {% if form.partner == 'p1' %}selected{% endif %}>{{ settings.partner1_name }}</option>
+          <option value="p2" {% if form.partner == 'p2' %}selected{% endif %}>{{ settings.partner2_name }}</option>
+          <option value="both" {% if form.partner == 'both' %}selected{% endif %}>Casal (renda total)</option>
+        </select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;">
+        Queda (%)
+        <input name="drop_pct" type="text" inputmode="decimal" value="{{ form.drop_pct }}" class="field-input tabular">
+      </label>
+    </div>
+
+    {# 4. COMPARADOR DE DIVISAO #}
+    <div x-show="scenario === 'split_compare'" x-cloak>
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;max-width:240px;">
+        % de {{ settings.partner1_name }} no modo Manual
+        <input name="manual_p1_pct" type="text" inputmode="decimal" value="{{ form.manual_p1_pct }}" class="field-input tabular">
+      </label>
+    </div>
+
+    {# 5. FASE DE VIDA #}
+    <div x-show="scenario === 'life_phase'" x-cloak style="display:flex;flex-direction:column;gap:0.6rem;">
+      <label style="display:flex;flex-direction:column;gap:0.2rem;font-size:0.8rem;font-weight:700;max-width:280px;">
+        Pacote de fase de vida
+        <select name="package" x-model="pkgKey" class="field-input">
+          {% for pkg in life_packages %}
+          <option value="{{ pkg.key }}" {% if form.package == pkg.key %}selected{% endif %}>{{ pkg.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% for pkg in life_packages %}
+      <div x-show="pkgKey === '{{ pkg.key }}'" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.5rem;">
+        {% for it in pkg['items'] %}
+        <label style="display:flex;flex-direction:column;gap:0.15rem;font-size:0.76rem;color:var(--ink-muted);font-weight:700;">
+          {{ it.label }}
+          <input name="item_{{ it.key }}" type="text" inputmode="decimal" value="{{ form.get('item_' ~ it.key, it.amount) }}" class="field-input tabular" :disabled="pkgKey !== '{{ pkg.key }}' || scenario !== 'life_phase'">
+        </label>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+      <button type="submit" class="btn btn-rose">Simular impacto</button>
+    </div>
+  </form>
+
+  {% if result %}
+  <div style="margin-top:0.95rem;padding:0.95rem;border-radius:var(--radius-md);border:1px solid var(--border);background:var(--surface-soft);">
+    <h3 style="margin:0 0 0.55rem;font-family:var(--font-display);font-size:1.15rem;color:var(--ink);">{{ result.title }} ({{ result.month_label }})</h3>
+
+    {% if result.scenario == 'installment' %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:0.55rem;" class="tabular">
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Parcela mensal</div>
+          <strong class="money-mask text-red">{{ result.monthly_parcel|brl }}</strong>
+          <div class="text-muted" style="font-size:0.72rem;">até {{ result.end_month_label }}</div>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Bolso {{ result.p1_name }}</div>
+          <strong class="money-mask">{{ result.p1_monthly_impact|brl }}/m</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Bolso {{ result.p2_name }}</div>
+          <strong class="money-mask">{{ result.p2_monthly_impact|brl }}/m</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Livre após compra</div>
+          <strong class="money-mask {% if result.fits_in_month %}text-green{% else %}text-red{% endif %}">{{ result.free_after|brl }}</strong>
+        </div>
+      </div>
+      {% if result.category_impact %}
+      <p class="text-muted tabular" style="margin:0.55rem 0 0;font-size:0.82rem;">
+        Categoria <strong>{{ result.category_impact.category }}</strong>:
+        <span class="money-mask">{{ result.category_impact.current_spend|brl }}</span> para
+        <strong class="money-mask">{{ result.category_impact.new_spend|brl }}</strong>
+        {% if result.category_impact.budget_limit is not none %}
+          (teto <span class="money-mask">{{ result.category_impact.budget_limit|brl }}</span>{% if result.category_impact.exceeds_limit %}, <strong class="text-red">passa em <span class="money-mask">{{ result.category_impact.over_by|brl }}</span></strong>{% else %}, cabe no teto{% endif %}).
+        {% endif %}
+      </p>
+      {% endif %}
+
+    {% elif result.scenario == 'boost_goals' %}
+      {% if result.message %}
+      <p class="text-muted" style="margin:0;font-size:0.84rem;">{{ result.message }}</p>
+      {% else %}
+      <p class="text-muted tabular" style="margin:0 0 0.5rem;font-size:0.82rem;">
+        Sobra livre estimada após +<strong class="money-mask">{{ result.extra_monthly|brl }}</strong>/mês:
+        <strong class="money-mask {% if result.fits_in_month %}text-green{% else %}text-red{% endif %}">{{ result.free_after|brl }}</strong>
+      </p>
+      <div style="display:flex;flex-direction:column;gap:0.4rem;">
+        {% for it in result['items'] %}
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;padding:0.45rem 0.65rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);font-size:0.82rem;">
+          <strong>{{ it.title }}</strong>
+          <span class="tabular">
+            +<span class="money-mask">{{ it.extra_monthly|brl }}</span>/m ·
+            {{ it.old_eta_label }} para <strong>{{ it.new_eta_label }}</strong>
+            {% if it.months_saved and it.months_saved > 0 %}<span class="text-green"> (-{{ it.months_saved }}m)</span>{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+    {% elif result.scenario == 'income_drop' %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:0.55rem;" class="tabular">
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Perda mensal ({{ result.partner_label }})</div>
+          <strong class="money-mask text-red">-{{ result.lost_amount|brl }}</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Saldo sem objetivos</div>
+          <strong class="money-mask {% if result.is_sustainable %}text-green{% else %}text-red{% endif %}">{{ result.free_without_goals|brl }}</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Déficit mensal</div>
+          <strong class="money-mask">{{ result.monthly_deficit|brl }}</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Reserva cobre</div>
+          <strong>{% if result.reserve_months_covered is not none %}{{ result.reserve_months_covered }} meses{% else %}Sem reserva{% endif %}</strong>
+        </div>
+      </div>
+
+    {% elif result.scenario == 'split_compare' %}
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+          <thead>
+            <tr>
+              <th style="text-align:left;padding:0.35rem;border-bottom:1px solid var(--border);">Modo</th>
+              <th style="text-align:right;padding:0.35rem;border-bottom:1px solid var(--border);">{{ result.p1_name }} paga</th>
+              <th style="text-align:right;padding:0.35rem;border-bottom:1px solid var(--border);">{{ result.p2_name }} paga</th>
+              <th style="text-align:right;padding:0.35rem;border-bottom:1px solid var(--border);">Sobra {{ result.p1_name }}</th>
+              <th style="text-align:right;padding:0.35rem;border-bottom:1px solid var(--border);">Sobra {{ result.p2_name }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in result.modes %}
+            <tr>
+              <td style="padding:0.4rem 0.35rem;border-bottom:1px solid var(--border);"><strong>{{ m.label }}</strong></td>
+              <td style="padding:0.4rem 0.35rem;border-bottom:1px solid var(--border);text-align:right;" class="tabular money-mask">{{ m.p1_share|brl }}</td>
+              <td style="padding:0.4rem 0.35rem;border-bottom:1px solid var(--border);text-align:right;" class="tabular money-mask">{{ m.p2_share|brl }}</td>
+              <td style="padding:0.4rem 0.35rem;border-bottom:1px solid var(--border);text-align:right;" class="tabular money-mask">{{ m.p1_leftover|brl }}</td>
+              <td style="padding:0.4rem 0.35rem;border-bottom:1px solid var(--border);text-align:right;" class="tabular money-mask">{{ m.p2_leftover|brl }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+    {% elif result.scenario == 'life_phase' %}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:0.55rem;" class="tabular">
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Custo mensal</div>
+          <strong class="money-mask text-red">{{ result.monthly_total|brl }}</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Custo anual</div>
+          <strong class="money-mask">{{ result.annual_total|brl }}</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Bolso {{ result.p1_name }}</div>
+          <strong class="money-mask">{{ result.p1_monthly_impact|brl }}/m</strong>
+        </div>
+        <div style="padding:0.55rem;background:var(--surface);border-radius:var(--radius-sm);border:1px solid var(--border);">
+          <div class="text-muted" style="font-size:0.74rem;">Livre após fase</div>
+          <strong class="money-mask {% if result.fits_in_month %}text-green{% else %}text-red{% endif %}">{{ result.free_after|brl }}</strong>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

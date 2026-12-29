@@ -437,6 +437,62 @@ def build_local_alerts(month: str | None = None, today: date | None = None) -> d
                             )
                         )
 
+        if _table_exists(conn, "attachments"):
+            limit_30 = (ref_today + timedelta(days=30)).isoformat()
+            rows = conn.execute(
+                """
+                SELECT id, entity_type, entity_id, original_name, warranty_until
+                FROM attachments
+                WHERE warranty_until IS NOT NULL
+                  AND warranty_until != ''
+                  AND warranty_until >= ?
+                  AND warranty_until <= ?
+                ORDER BY warranty_until ASC
+                """,
+                (ref_iso, limit_30),
+            ).fetchall()
+            for r in rows:
+                key = f"attwarranty:{r['id']}:{r['warranty_until']}"
+                if key not in dismissed:
+                    etype = str(r["entity_type"] or "")
+                    dest = "/casa?tab=cofre" if etype in ("asset", "vault", "repair") else f"/financas?month={target_month}"
+                    dates.append(
+                        _make_alert(
+                            key=key,
+                            group="dates",
+                            title=f"Garantia do anexo: {r['original_name']}",
+                            detail=f"Vence em {r['warranty_until']}.",
+                            color="amber",
+                            action_label="Ver",
+                            action_url=dest,
+                            action_method="get",
+                        )
+                    )
+
+        try:
+            from services.intelligence import detect_anomalies
+
+            anomalies = detect_anomalies(conn, target_month)
+            if anomalies.get("has_sufficient_history"):
+                for spike in (anomalies.get("category_spikes") or [])[:3]:
+                    cat_name = str(spike.get("category") or "")
+                    key = f"anomaly:{target_month}:{cat_name.lower()}"
+                    if key not in dismissed:
+                        attention.append(
+                            _make_alert(
+                                key=key,
+                                group="attention",
+                                title=f"{cat_name} {format_pct(float(spike.get('pct_above') or 0))} acima da mediana",
+                                detail=f"{format_brl(spike.get('current'))} vs mediana de {format_brl(spike.get('median'))}.",
+                                color="amber",
+                                action_label="Analisar",
+                                action_url=f"/financas/analises?month={target_month}",
+                                action_method="get",
+                            )
+                        )
+        except Exception:
+            pass
+
     return {
         "urgent": urgent,
         "attention": attention,

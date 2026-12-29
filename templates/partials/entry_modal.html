@@ -407,4 +407,15 @@
       <button type="submit" class="btn btn-rose">Salvar lançamento</button>
     </div>
   </form>
+  {% if mode == 'edit' %}
+  <div style="padding:0 1.25rem 1.2rem;">
+    <div
+      id="entry-attachments-box"
+      hx-get="/attachments/list?entity_type=entry&entity_id={{ entry_id }}&month={{ month }}"
+      hx-trigger="load"
+      hx-swap="innerHTML">
+      <span class="text-muted" style="font-size:0.8rem;">Carregando anexos...</span>
+    </div>
+  </div>
+  {% endif %}
 </div>

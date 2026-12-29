@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% block body %}
+<div class="ret-shell">
+  {% include "partials/app_header.html" %}
+
+  <main id="canvas" class="page-shell" style="padding-top:1rem;padding-bottom:5.5rem;">
+    <style>
+      .ret-wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+      .ret-hero {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-hub);
+        padding: 1.5rem 1.4rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      .ret-title {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(1.6rem, 3vw, 2.2rem);
+        color: var(--ink);
+        line-height: 1.1;
+      }
+      .ret-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.75rem;
+      }
+      .ret-kpi {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 1rem;
+        box-shadow: var(--shadow-hub);
+      }
+      .ret-kpi-label { font-size: 0.78rem; color: var(--ink-muted); font-weight: 700; display: block; }
+      .ret-kpi-val { font-size: 1.35rem; font-weight: 800; color: var(--ink); display: block; margin-top: 0.15rem; }
+      .ret-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+      }
+      .ret-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.15rem 1.2rem;
+        box-shadow: var(--shadow-hub);
+      }
+      .ret-card h2 {
+        margin: 0 0 0.55rem;
+        font-family: var(--font-display);
+        font-size: 1.2rem;
+        color: var(--ink);
+      }
+      .ret-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .ret-list li {
+        padding: 0.55rem 0.7rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface-soft);
+        display: flex;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.86rem;
+      }
+      .ret-empty {
+        padding: 0.85rem;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-soft);
+        color: var(--ink-muted);
+        font-size: 0.86rem;
+      }
+      @media (max-width: 720px) {
+        .ret-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+
+    <div class="ret-wrap">
+      <div class="ret-hero">
+        <div style="display:flex;align-items:center;gap:0.7rem;">
+          {{ cherry_icon(34, sway=true) }}
+          <div>
+            <span class="text-muted" style="font-size:0.76rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Retrospectiva Anual Local</span>
+            <h1 class="ret-title">Nosso ano de {{ year }}</h1>
+            <p class="text-muted" style="margin:0.2rem 0 0;font-size:0.86rem;">{{ retro.p1_name }} e {{ retro.p2_name }} · {{ retro.months_with_data }} mês(es) com registros.</p>
+          </div>
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+          <a href="/financas/retrospectiva?year={{ prev_year }}" class="btn btn-outline btn-sm" style="text-decoration:none;">{{ prev_year }}</a>
+          <a href="/financas/retrospectiva?year={{ next_year }}" class="btn btn-outline btn-sm" style="text-decoration:none;">{{ next_year }}</a>
+          <a href="/report/year.html?year={{ year }}" class="btn btn-rose btn-sm" style="text-decoration:none;">Baixar HTML</a>
+          <a href="/financas/analises?year={{ year }}" class="btn btn-ghost btn-sm" style="text-decoration:none;">Voltar</a>
+        </div>
+      </div>
+
+      <div class="ret-kpis tabular">
+        <div class="ret-kpi">
+          <span class="ret-kpi-label">Total de entradas</span>
+          <span class="ret-kpi-val text-green money-mask">{{ retro.total_income|brl }}</span>
+        </div>
+        <div class="ret-kpi">
+          <span class="ret-kpi-label">Total de gastos</span>
+          <span class="ret-kpi-val text-red money-mask">{{ retro.total_expenses|brl }}</span>
+        </div>
+        <div class="ret-kpi">
+          <span class="ret-kpi-label">Guardado em objetivos</span>
+          <span class="ret-kpi-val text-rose money-mask">{{ retro.total_saved|brl }}</span>
+        </div>
+        <div class="ret-kpi">
+          <span class="ret-kpi-label">Economia do caderno</span>
+          <span class="ret-kpi-val text-green money-mask">{{ retro.notebook_savings|brl }}</span>
+        </div>
+      </div>
+
+      <div class="ret-grid">
+        <section class="ret-card">
+          <h2>Destaques do ano</h2>
+          <ul class="ret-list">
+            <li>
+              <span>Mês mais econômico</span>
+              <strong class="tabular">
+                {% if retro.most_frugal_month %}
+                  {{ retro.most_frugal_month.label }} (<span class="money-mask">{{ retro.most_frugal_month.expenses|brl }}</span>)
+                {% else %}
+                  Sem dados
+                {% endif %}
+              </strong>
+            </li>
+            <li>
+              <span>Categoria campeã</span>
+              <strong class="tabular">
+                {% if retro.top_category %}
+                  {{ retro.top_category.name }} (<span class="money-mask">{{ retro.top_category.total|brl }}</span>)
+                {% else %}
+                  Sem dados
+                {% endif %}
+              </strong>
+            </li>
+            <li>
+              <span>Meses fechados</span>
+              <strong class="tabular">{{ retro.closures_count }}</strong>
+            </li>
+            <li>
+              <span>Folga de parcelas encerradas</span>
+              <strong class="tabular text-green money-mask">{{ retro.finished_installments_monthly_freed|brl }}/mês</strong>
+            </li>
+          </ul>
+        </section>
+
+        <section class="ret-card">
+          <h2>Pomar em {{ year }}</h2>
+          <div style="text-align:center;">
+            <svg viewBox="0 0 220 140" width="100%" style="max-width:230px;height:auto;" role="img" aria-label="Pomar de objetivos no estágio {{ retro.pomar.stage_label }}">
+              <path d="{{ retro.pomar.branch_path }}" fill="none" stroke="#1b664a" stroke-width="4" stroke-linecap="round"></path>
+              {% if retro.pomar.show_sprout %}
+                <path d="M92 82 Q102 60 116 62 Q108 78 92 82 Z" fill="#2b8a65"></path>
+                <path d="M92 82 Q82 62 70 66 Q78 80 92 82 Z" fill="#389c74"></path>
+              {% endif %}
+              {% for lf in retro.pomar.leaves %}
+                <ellipse cx="{{ lf.cx }}" cy="{{ lf.cy }}" rx="{{ lf.rx }}" ry="{{ lf.ry }}" fill="{{ lf.color }}" transform="rotate({{ lf.rot }} {{ lf.cx }} {{ lf.cy }})"></ellipse>
+              {% endfor %}
+              {% for bl in retro.pomar.blossoms %}
+                <circle cx="{{ bl.x - 4 }}" cy="{{ bl.y - 2 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+                <circle cx="{{ bl.x + 4 }}" cy="{{ bl.y - 2 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+                <circle cx="{{ bl.x }}" cy="{{ bl.y + 4 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+                <circle cx="{{ bl.x }}" cy="{{ bl.y - 5 }}" r="{{ bl.r * 0.55 }}" fill="{{ bl.petal }}"></circle>
+                <circle cx="{{ bl.x }}" cy="{{ bl.y }}" r="{{ bl.r * 0.3 }}" fill="{{ bl.core }}"></circle>
+              {% endfor %}
+              {% for ch in retro.pomar.cherries %}
+                <line x1="{{ ch.sx }}" y1="{{ ch.sy }}" x2="{{ ch.cx }}" y2="{{ ch.cy - ch.r + 1 }}" stroke="#1b664a" stroke-width="2" stroke-linecap="round"></line>
+                <circle cx="{{ ch.cx }}" cy="{{ ch.cy }}" r="{{ ch.r }}" fill="{{ ch.fill }}"></circle>
+              {% endfor %}
+            </svg>
+            <div style="font-family:var(--font-display);font-size:1.15rem;color:var(--rose-dark);">{{ retro.pomar.stage_label }} ({{ retro.pomar.goal_pct|pct }})</div>
+            <p class="text-muted" style="font-size:0.82rem;margin:0.2rem 0 0;">{{ retro.pomar.stage_desc }}</p>
+          </div>
+        </section>
+
+        <section class="ret-card">
+          <h2>Parcelas encerradas</h2>
+          {% if retro.finished_installments %}
+          <ul class="ret-list">
+            {% for inst in retro.finished_installments %}
+            <li>
+              <span>{{ inst.title }} ({{ inst.installment_total }}x · fim {{ inst.end_month_label }})</span>
+              <strong class="tabular money-mask">{{ inst.monthly_amount|brl }}/m</strong>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="ret-empty">Nenhuma compra parcelada encerrada em {{ year }}.</div>
+          {% endif %}
+        </section>
+
+        <section class="ret-card">
+          <h2>Humor dos fechamentos</h2>
+          {% if retro.mood_summary %}
+          <ul class="ret-list">
+            {% for ms in retro.mood_summary %}
+            <li>
+              <span>{{ ms.label }}</span>
+              <strong class="tabular">{{ ms.count }} registro(s)</strong>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <div class="ret-empty">Registre o humor ao fechar os meses para compor esta memória.</div>
+          {% endif %}
+        </section>
+      </div>
+
+      <section class="ret-card">
+        <h2>Marcos do casal em {{ year }}</h2>
+        {% if retro.milestones %}
+        <ul class="ret-list">
+          {% for mk in retro.milestones %}
+          <li style="flex-direction:column;align-items:flex-start;">
+            <div style="display:flex;justify-content:space-between;width:100%;gap:0.5rem;">
+              <strong>{{ mk.title }}</strong>
+              <span class="text-muted tabular" style="font-size:0.78rem;">{{ mk.month_label }}</span>
+            </div>
+            {% if mk.description %}
+            <span class="text-muted" style="font-size:0.82rem;">{{ mk.description }}</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="ret-empty">Sem marcos cadastrados em {{ year }} ainda.</div>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+
+  {% include "partials/mobile_bar.html" %}
+</div>
+{% endblock %}

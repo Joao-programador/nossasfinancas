@@ -1,0 +1,1016 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import cherry_icon %}
+
+{% macro fluxo_chart_card(forecast, month, days, scenario) -%}
+<section id="fluxo-chart-card" class="life-card fluxo-chart-card" aria-labelledby="fluxo-chart-heading">
+  <div class="fluxo-chart-head">
+    <div style="min-width:0;">
+      <h2 id="fluxo-chart-heading" class="life-card-title" style="display:flex;align-items:center;gap:0.45rem;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rose-dark)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 17 9 11 13 15 21 7"></polyline>
+          <polyline points="14 7 21 7 21 14"></polyline>
+        </svg>
+        <span>Projeção de fluxo de caixa diário</span>
+      </h2>
+      <p class="text-muted" style="margin:0.18rem 0 0;font-size:0.82rem;">
+        De {{ forecast.start_label }} até {{ forecast.end_label }} ({{ forecast.days }} dias · {{ forecast.scenario_label }}).
+        {% if not forecast.has_liquid_accounts %}
+          Sem conta líquida cadastrada: simulação parte de <span class="money-mask tabular">R$ 0,00</span>.
+        {% endif %}
+      </p>
+    </div>
+
+    <div class="fluxo-chart-controls">
+      <div class="fluxo-seg-group" role="group" aria-label="Horizonte da projeção">
+        {% for h in (30, 90, 180, 365) %}
+        <button
+          type="button"
+          class="fluxo-seg-btn {% if forecast.days == h %}is-active{% endif %}"
+          hx-get="/fluxo/chart?month={{ month }}&days={{ h }}&scenario={{ forecast.scenario }}"
+          hx-target="#fluxo-chart-card"
+          hx-swap="outerHTML"
+          aria-pressed="{{ 'true' if forecast.days == h else 'false' }}">
+          {{ h }}d
+        </button>
+        {% endfor %}
+      </div>
+      <div class="fluxo-seg-group" role="group" aria-label="Cenário da projeção">
+        <button
+          type="button"
+          class="fluxo-seg-btn {% if forecast.scenario == 'fixed' %}is-active{% endif %}"
+          hx-get="/fluxo/chart?month={{ month }}&days={{ forecast.days }}&scenario=fixed"
+          hx-target="#fluxo-chart-card"
+          hx-swap="outerHTML"
+          aria-pressed="{{ 'true' if forecast.scenario == 'fixed' else 'false' }}">
+          Só fixos
+        </button>
+        <button
+          type="button"
+          class="fluxo-seg-btn {% if forecast.scenario == 'real' %}is-active{% endif %}"
+          hx-get="/fluxo/chart?month={{ month }}&days={{ forecast.days }}&scenario=real"
+          hx-target="#fluxo-chart-card"
+          hx-swap="outerHTML"
+          aria-pressed="{{ 'true' if forecast.scenario == 'real' else 'false' }}">
+          Realista
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {% if forecast.below_zero %}
+  <div class="alert-card is-urgent" role="alert">
+    <strong>Atenção: saldo projetado fica negativo</strong>
+    <span>
+      Primeiro dia abaixo de zero: <strong>{{ forecast.first_negative_label }}</strong>.
+      Menor saldo previsto: <strong class="money-mask tabular">{{ forecast.min_balance|brl }}</strong> em {{ forecast.min_date_label }}.
+    </span>
+  </div>
+  {% elif forecast.below_floor %}
+  <div class="alert-card is-attention" role="status">
+    <strong>Saldo abaixo do colchão de segurança</strong>
+    <span>
+      Em {{ forecast.min_date_label }} o saldo chega a <strong class="money-mask tabular">{{ forecast.min_balance|brl }}</strong>
+      (piso configurado: <span class="money-mask tabular">{{ forecast.safety_floor|brl }}</span>).
+    </span>
+  </div>
+  {% endif %}
+
+  <div class="fluxo-kpi-strip">
+    <div class="fluxo-kpi-box">
+      <span class="fluxo-kpi-label">Saldo inicial</span>
+      <strong class="fluxo-kpi-val tabular money-mask">{{ forecast.opening_balance|brl }}</strong>
+    </div>
+    <div class="fluxo-kpi-box {% if forecast.below_zero %}is-red{% elif forecast.below_floor %}is-amber{% endif %}">
+      <span class="fluxo-kpi-label">Menor saldo ({{ forecast.min_date_label }})</span>
+      <strong class="fluxo-kpi-val tabular money-mask">{{ forecast.min_balance|brl }}</strong>
+    </div>
+    <div class="fluxo-kpi-box {% if forecast.end_balance >= 0 %}is-green{% else %}is-red{% endif %}">
+      <span class="fluxo-kpi-label">Saldo em {{ forecast.end_label }}</span>
+      <strong class="fluxo-kpi-val tabular money-mask">{{ forecast.end_balance|brl }}</strong>
+    </div>
+    <div class="fluxo-kpi-box">
+      <span class="fluxo-kpi-label">Variáveis (média/mês)</span>
+      <strong class="fluxo-kpi-val tabular money-mask">
+        {% if forecast.scenario == 'real' %}{{ forecast.variable_monthly_avg|brl }}{% else %}R$ 0,00{% endif %}
+      </strong>
+    </div>
+  </div>
+
+  <div class="fluxo-svg-wrap">
+    <svg
+      class="fluxo-svg"
+      viewBox="0 0 {{ forecast.svg_width }} {{ forecast.svg_height }}"
+      role="img"
+      aria-label="Gráfico de projeção diária de saldo de {{ forecast.start_label }} até {{ forecast.end_label }}">
+      <defs>
+        <linearGradient id="fluxoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="{% if forecast.below_zero %}#ae2335{% else %}#1b664a{% endif %}" stop-opacity="0.22"></stop>
+          <stop offset="100%" stop-color="{% if forecast.below_zero %}#ae2335{% else %}#1b664a{% endif %}" stop-opacity="0.02"></stop>
+        </linearGradient>
+      </defs>
+
+      {% for yt in forecast.svg_y_ticks %}
+      <line x1="{{ forecast.svg_pad_l }}" y1="{{ yt.y }}" x2="{{ forecast.svg_width - forecast.svg_pad_r }}" y2="{{ yt.y }}" stroke="var(--border)" stroke-width="1"></line>
+      <text x="{{ forecast.svg_pad_l - 8 }}" y="{{ yt.y + 4 }}" text-anchor="end" font-size="11" fill="var(--ink-muted)" class="tabular money-mask">{{ yt.label }}</text>
+      {% endfor %}
+
+      {% if forecast.svg_zero_y is not none %}
+      <line x1="{{ forecast.svg_pad_l }}" y1="{{ forecast.svg_zero_y }}" x2="{{ forecast.svg_width - forecast.svg_pad_r }}" y2="{{ forecast.svg_zero_y }}" stroke="var(--red)" stroke-width="1.3" stroke-dasharray="4 4"></line>
+      {% endif %}
+
+      {% if forecast.svg_floor_y is not none %}
+      <line x1="{{ forecast.svg_pad_l }}" y1="{{ forecast.svg_floor_y }}" x2="{{ forecast.svg_width - forecast.svg_pad_r }}" y2="{{ forecast.svg_floor_y }}" stroke="var(--amber)" stroke-width="1.3" stroke-dasharray="5 3"></line>
+      {% endif %}
+
+      {% if forecast.svg_area_path %}
+      <path d="{{ forecast.svg_area_path }}" fill="url(#fluxoAreaGrad)"></path>
+      {% endif %}
+
+      {% if forecast.svg_line_path %}
+      <path d="{{ forecast.svg_line_path }}" fill="none" stroke="{% if forecast.below_zero %}var(--red){% else %}var(--green){% endif %}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+      {% endif %}
+
+      {% for pt in forecast.svg_critical_points %}
+      <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="3.6" fill="var(--surface)" stroke="var(--rose)" stroke-width="2">
+        <title>{{ pt.date_label }}: {{ pt.label }} ({{ pt.balance|brl }})</title>
+      </circle>
+      {% endfor %}
+
+      <circle cx="{{ forecast.svg_min_point.x }}" cy="{{ forecast.svg_min_point.y }}" r="5.2" fill="{% if forecast.below_zero %}var(--red){% else %}var(--rose){% endif %}" stroke="var(--surface)" stroke-width="2">
+        <title>Menor saldo em {{ forecast.svg_min_point.date_label }}: {{ forecast.svg_min_point.balance|brl }}</title>
+      </circle>
+
+      {% for xt in forecast.svg_x_ticks %}
+      <text x="{{ xt.x }}" y="{{ forecast.svg_height - 10 }}" text-anchor="middle" font-size="11" fill="var(--ink-muted)" class="tabular">{{ xt.label }}</text>
+      {% endfor %}
+    </svg>
+  </div>
+</section>
+{%- endmacro %}
+
+{% block body %}
+{% set _p1 = settings.partner1_name|default('P1', true) %}
+{% set _p2 = settings.partner2_name|default('P2', true) %}
+{% set _lbl = labels if labels is defined and labels is mapping else default_labels|default({}) %}
+{% set _month_names = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] %}
+{% set _tag_colors = {'green': 'is-green', 'rose': 'is-rose', 'red': 'is-red', 'amber': 'is-amber'} %}
+
+{% include "partials/app_header.html" %}
+
+<style>
+  .fluxo-page {
+    padding-bottom: 5.5rem;
+  }
+  .fluxo-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+  }
+  .fluxo-chart-card {
+    margin-bottom: 1rem;
+  }
+  .fluxo-chart-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .fluxo-chart-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .fluxo-seg-group {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+  .fluxo-seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.34rem 0.62rem;
+    border-radius: calc(var(--radius-md) - 2px);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .fluxo-seg-btn:hover {
+    color: var(--ink);
+    background: var(--surface);
+  }
+  .fluxo-seg-btn.is-active {
+    background: var(--rose);
+    color: var(--surface);
+  }
+  .fluxo-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .fluxo-kpi-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    min-width: 0;
+  }
+  .fluxo-kpi-box.is-green {
+    background: var(--green-tint);
+    border-color: var(--green-border);
+  }
+  .fluxo-kpi-box.is-red {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+  }
+  .fluxo-kpi-box.is-amber {
+    background: var(--amber-tint);
+    border-color: var(--amber-border);
+  }
+  .fluxo-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .fluxo-kpi-val {
+    font-size: 1.02rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .fluxo-svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .fluxo-svg {
+    display: block;
+    width: 100%;
+    min-width: 300px;
+    height: auto;
+  }
+  .fluxo-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+    align-items: start;
+  }
+  .fluxo-card-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--rose);
+    background: var(--surface);
+    min-width: 0;
+  }
+  .fluxo-card-item.color-green {
+    border-left-color: var(--green);
+  }
+  .fluxo-card-item.color-red {
+    border-left-color: var(--red);
+  }
+  .fluxo-card-item.is-inactive {
+    opacity: 0.68;
+  }
+  .fluxo-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .fluxo-card-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  .fluxo-mini-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    min-width: 0;
+  }
+  .fluxo-mini-stat strong {
+    font-size: 0.88rem;
+    color: var(--ink);
+  }
+  .fluxo-meter {
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-tint);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .fluxo-meter-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--green);
+  }
+  .fluxo-meter-fill.is-rose {
+    background: var(--rose);
+  }
+  .fluxo-meter-fill.is-red {
+    background: var(--red);
+  }
+  .fluxo-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .fluxo-disclosure {
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-soft);
+    padding: 0.55rem 0.75rem;
+  }
+  .fluxo-disclosure > summary {
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--rose-dark);
+    list-style: none;
+  }
+  .fluxo-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fluxo-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.55rem;
+    margin-top: 0.65rem;
+  }
+  .fluxo-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .fluxo-field label {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+  .fluxo-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .fluxo-list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.58rem 0.72rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    flex-wrap: wrap;
+  }
+  .fluxo-tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .fluxo-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.55rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .fluxo-tag-chip.is-green {
+    background: var(--green-tint);
+    border-color: var(--green-border);
+    color: var(--green-dark);
+  }
+  .fluxo-tag-chip.is-rose {
+    background: var(--rose-tint);
+    border-color: var(--rose-border);
+    color: var(--rose-dark);
+  }
+  .fluxo-tag-chip.is-red {
+    background: var(--red-tint);
+    border-color: var(--red-border);
+    color: var(--red-dark);
+  }
+  .fluxo-tag-chip.is-amber {
+    background: var(--amber-tint);
+    border-color: var(--amber-border);
+    color: var(--amber-dark);
+  }
+  @media (max-width: 900px) {
+    .fluxo-grid-2 {
+      grid-template-columns: 1fr;
+    }
+    .fluxo-kpi-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 639px) {
+    .fluxo-card-metrics {
+      grid-template-columns: 1fr 1fr;
+    }
+    .fluxo-seg-btn,
+    .fluxo-page .btn,
+    .fluxo-page .field-input,
+    .fluxo-disclosure > summary {
+      min-height: 44px;
+    }
+    .fluxo-disclosure > summary {
+      display: flex;
+      align-items: center;
+    }
+  }
+  @media (max-width: 380px) {
+    .fluxo-kpi-strip {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<main id="canvas" class="page-shell fluxo-page">
+  {% include "financas/subnav.html" %}
+
+  <div class="fluxo-header-row">
+    <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+      {{ cherry_icon(26, sway=true) }}
+      <div>
+        <h1 style="margin:0;font-family:var(--font-display);font-size:clamp(1.5rem,2.6vw,1.95rem);line-height:1.1;color:var(--ink);">
+          {{ _lbl.get('sub_fin_fluxo', 'Cartões & Fluxo') }}
+        </h1>
+        <p class="text-muted" style="margin:0.15rem 0 0;font-size:0.85rem;">
+          Faturas, limite comprometido, despesas anuais, modelos rápidos e projeção para {{ month_label }}.
+        </p>
+      </div>
+    </div>
+    <a href="/financas/importar?month={{ month }}" class="btn btn-rose btn-sm">
+      Importar extrato / fatura
+    </a>
+  </div>
+
+  {% if error_message %}
+  <div class="alert-card is-urgent" role="alert" style="margin-bottom:0.85rem;">
+    <strong>Não foi possível concluir a ação</strong>
+    <span>{{ error_message }}</span>
+  </div>
+  {% endif %}
+
+  {{ fluxo_chart_card(forecast, month, days, scenario) }}
+
+  <div class="fluxo-grid-2">
+    {# ================= CARTÕES DE CRÉDITO ================= #}
+    <section class="life-card" aria-labelledby="cards-heading">
+      <div class="life-card-head">
+        <h2 id="cards-heading" class="life-card-title">Meus cartões de crédito</h2>
+        <span class="status-pill is-rose tabular">{{ cards|length }} {{ 'cartão' if cards|length == 1 else 'cartões' }}</span>
+      </div>
+
+      {% if cards %}
+      <div class="fluxo-list">
+        {% for card in cards %}
+        <article class="fluxo-card-item color-{{ card.color_key }} {% if not card.is_active %}is-inactive{% endif %}">
+          <div class="fluxo-card-top">
+            <div style="min-width:0;">
+              <strong style="font-size:1rem;color:var(--ink);">{{ card.name }}</strong>
+              <div class="text-muted tabular" style="font-size:0.78rem;">
+                {{ card.owner_label }} · Fecha dia {{ '%02d'|format(card.closing_day) }} · Vence dia {{ '%02d'|format(card.due_day) }} · Melhor dia: <strong>{{ '%02d'|format(card.best_day) }}</strong>
+              </div>
+            </div>
+            <span class="status-pill {% if card.statement_status == 'paid' %}is-green{% elif card.statement_status == 'partial' %}is-amber{% elif card.statement_status == 'closed' %}is-red{% else %}is-rose{% endif %}">
+              {{ card.statement_status_label }}
+            </span>
+          </div>
+
+          <div class="fluxo-card-metrics tabular">
+            <div class="fluxo-mini-stat">
+              <span>Fatura {{ month_label_short }}</span>
+              <strong class="money-mask">{{ card.invoice_total|brl }}</strong>
+            </div>
+            <div class="fluxo-mini-stat">
+              <span>Comprometido</span>
+              <strong class="money-mask">{{ card.committed_total|brl }}</strong>
+            </div>
+            <div class="fluxo-mini-stat">
+              <span>Disponível</span>
+              <strong class="money-mask {% if card.credit_limit > 0 and card.limit_balance < 0 %}text-red{% else %}text-green{% endif %}">
+                {% if card.credit_limit > 0 %}{{ card.available_limit|brl }}{% else %}Sem limite{% endif %}
+              </strong>
+            </div>
+          </div>
+
+          {% if card.credit_limit > 0 %}
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--ink-muted);margin-bottom:0.2rem;" class="tabular">
+              <span>Uso do limite ({{ card.utilization_pct|pct }})</span>
+              <span class="money-mask">{{ card.committed_total|brl }} / {{ card.credit_limit|brl }}</span>
+            </div>
+            <div class="fluxo-meter" role="progressbar" aria-valuenow="{{ card.utilization_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Uso do limite de {{ card.name }}">
+              <div class="fluxo-meter-fill {% if card.utilization_pct >= 85 %}is-red{% elif card.utilization_pct >= 60 %}is-rose{% endif %}" style="width:{{ card.utilization_pct }}%;"></div>
+            </div>
+          </div>
+          {% endif %}
+
+          {% if card.recurring_subscriptions %}
+          <div style="font-size:0.76rem;color:var(--ink-muted);">
+            <strong>Assinaturas no cartão:</strong>
+            {% for sub in card.recurring_subscriptions %}
+              <span>{{ sub.title }} (<span class="money-mask tabular">{{ sub.amount|brl }}</span>){% if not loop.last %}, {% endif %}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="fluxo-actions-row">
+            {% if card.invoice_total > 0 and card.statement_status != 'paid' %}
+            <form method="post" action="/cards/{{ card.id }}/pay-statement" style="display:inline-flex;">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="days" value="{{ days }}">
+              <input type="hidden" name="scenario" value="{{ scenario }}">
+              <button type="submit" class="btn btn-green-soft btn-sm">Pagar fatura</button>
+            </form>
+            {% endif %}
+            <button
+              type="button"
+              class="btn btn-red-soft btn-sm"
+              hx-delete="/cards/{{ card.id }}?month={{ month }}&days={{ days }}&scenario={{ scenario }}"
+              hx-confirm="Excluir o cartão {{ card.name }}? Os lançamentos serão preservados sem vínculo."
+              hx-swap="none"
+              hx-params="none">
+              Excluir
+            </button>
+          </div>
+
+          {% if card.invoice_total > 0 and card.statement_status != 'paid' %}
+          <details class="fluxo-disclosure">
+            <summary>Pagamento parcial da fatura</summary>
+            <form method="post" action="/cards/{{ card.id }}/pay-statement" class="fluxo-form-grid">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="days" value="{{ days }}">
+              <input type="hidden" name="scenario" value="{{ scenario }}">
+              <input type="hidden" name="partial" value="1">
+              <div class="fluxo-field">
+                <label for="partial-amt-{{ card.id }}">Valor pago (R$)</label>
+                <input id="partial-amt-{{ card.id }}" name="paid_amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="Ex: 500,00" required>
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn btn-outline btn-sm">Registrar parcial</button>
+              </div>
+            </form>
+          </details>
+          {% endif %}
+
+          {% if card.installment_entries %}
+          <details class="fluxo-disclosure">
+            <summary>Antecipar parcelas ({{ card.installment_entries|length }} ativas)</summary>
+            <form method="post" action="/cards/{{ card.id }}/anticipate" class="fluxo-form-grid">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="days" value="{{ days }}">
+              <input type="hidden" name="scenario" value="{{ scenario }}">
+              <div class="fluxo-field">
+                <label for="ant-entry-{{ card.id }}">Compra parcelada</label>
+                <select id="ant-entry-{{ card.id }}" name="entry_id" class="field-input" required>
+                  {% for ie in card.installment_entries %}
+                  <option value="{{ ie.id }}">{{ ie.title }} ({{ ie.installment_label }} · resta {{ ie.remaining_total|brl }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="fluxo-field">
+                <label for="ant-month-{{ card.id }}">Mês de quitação</label>
+                <input id="ant-month-{{ card.id }}" name="target_month" type="month" class="field-input tabular" value="{{ month }}" required>
+              </div>
+              <div class="fluxo-field">
+                <label for="ant-disc-{{ card.id }}">Desconto (R$)</label>
+                <input id="ant-disc-{{ card.id }}" name="discount_amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="0,00">
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn btn-rose btn-sm">Antecipar</button>
+              </div>
+            </form>
+          </details>
+          {% endif %}
+
+          <details class="fluxo-disclosure">
+            <summary>Editar dados do cartão</summary>
+            <form method="post" action="/cards/{{ card.id }}" class="fluxo-form-grid">
+              <input type="hidden" name="month" value="{{ month }}">
+              <input type="hidden" name="days" value="{{ days }}">
+              <input type="hidden" name="scenario" value="{{ scenario }}">
+              <div class="fluxo-field">
+                <label for="ec-name-{{ card.id }}">Nome</label>
+                <input id="ec-name-{{ card.id }}" name="name" type="text" class="field-input" value="{{ card.name }}" required>
+              </div>
+              <div class="fluxo-field">
+                <label for="ec-owner-{{ card.id }}">Titular</label>
+                <select id="ec-owner-{{ card.id }}" name="owner" class="field-input">
+                  <option value="couple" {% if card.owner == 'couple' %}selected{% endif %}>Casal</option>
+                  <option value="p1" {% if card.owner == 'p1' %}selected{% endif %}>{{ _p1 }}</option>
+                  <option value="p2" {% if card.owner == 'p2' %}selected{% endif %}>{{ _p2 }}</option>
+                </select>
+              </div>
+              <div class="fluxo-field">
+                <label for="ec-close-{{ card.id }}">Fecha dia</label>
+                <input id="ec-close-{{ card.id }}" name="closing_day" type="number" min="1" max="31" class="field-input tabular" value="{{ card.closing_day }}" required>
+              </div>
+              <div class="fluxo-field">
+                <label for="ec-due-{{ card.id }}">Vence dia</label>
+                <input id="ec-due-{{ card.id }}" name="due_day" type="number" min="1" max="31" class="field-input tabular" value="{{ card.due_day }}" required>
+              </div>
+              <div class="fluxo-field">
+                <label for="ec-lim-{{ card.id }}">Limite (R$)</label>
+                <input id="ec-lim-{{ card.id }}" name="credit_limit" type="text" inputmode="decimal" class="field-input tabular" value="{{ '%.2f'|format(card.credit_limit)|replace('.', ',') }}">
+              </div>
+              <div class="fluxo-field">
+                <label for="ec-col-{{ card.id }}">Cor</label>
+                <select id="ec-col-{{ card.id }}" name="color_key" class="field-input">
+                  <option value="rose" {% if card.color_key == 'rose' %}selected{% endif %}>Rosa</option>
+                  <option value="green" {% if card.color_key == 'green' %}selected{% endif %}>Verde</option>
+                  <option value="red" {% if card.color_key == 'red' %}selected{% endif %}>Cereja</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:flex-end;gap:0.4rem;">
+                <button type="submit" class="btn btn-rose btn-sm">Salvar</button>
+              </div>
+            </form>
+          </details>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty-zone">
+        <strong>Nenhum cartão cadastrado ainda</strong>
+        <p class="text-muted" style="margin:0.25rem 0 0;font-size:0.84rem;">
+          Adicione seus cartões para acompanhar fechamento, melhor dia de compra e limite comprometido.
+        </p>
+      </div>
+      {% endif %}
+
+      <details class="fluxo-disclosure" {% if not cards %}open{% endif %}>
+        <summary>+ Novo cartão</summary>
+        <form method="post" action="/cards" class="fluxo-form-grid">
+          <input type="hidden" name="month" value="{{ month }}">
+          <input type="hidden" name="days" value="{{ days }}">
+          <input type="hidden" name="scenario" value="{{ scenario }}">
+          <div class="fluxo-field">
+            <label for="new-card-name">Nome do cartão</label>
+            <input id="new-card-name" name="name" type="text" class="field-input" placeholder="Ex: Nubank, Itaú" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="new-card-owner">Titular</label>
+            <select id="new-card-owner" name="owner" class="field-input">
+              <option value="couple">Casal</option>
+              <option value="p1">{{ _p1 }}</option>
+              <option value="p2">{{ _p2 }}</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="new-card-close">Dia de fechamento</label>
+            <input id="new-card-close" name="closing_day" type="number" min="1" max="31" value="15" class="field-input tabular" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="new-card-due">Dia de vencimento</label>
+            <input id="new-card-due" name="due_day" type="number" min="1" max="31" value="22" class="field-input tabular" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="new-card-limit">Limite (R$)</label>
+            <input id="new-card-limit" name="credit_limit" type="text" inputmode="decimal" class="field-input tabular" placeholder="5.000,00">
+          </div>
+          <div class="fluxo-field">
+            <label for="new-card-color">Cor</label>
+            <select id="new-card-color" name="color_key" class="field-input">
+              <option value="rose">Rosa</option>
+              <option value="green">Verde</option>
+              <option value="red">Cereja</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn btn-rose btn-sm">Adicionar cartão</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    {# ================= EVENTOS ANUAIS E SAZONAIS ================= #}
+    <section class="life-card" aria-labelledby="seasonal-heading">
+      <div class="life-card-head">
+        <h2 id="seasonal-heading" class="life-card-title">Eventos anuais e provisões</h2>
+        <span class="status-pill is-amber tabular">
+          Provisão: <span class="money-mask">{{ seasonal.total_monthly_provision|brl }}/mês</span>
+        </span>
+      </div>
+
+      {% if seasonal.expense_events %}
+      <div>
+        <div class="alert-group-title" style="margin-top:0;">Despesas anuais (IPVA, IPTU, seguro...)</div>
+        <div class="fluxo-list">
+          {% for ev in seasonal.expense_events %}
+          <div class="fluxo-list-row">
+            <div style="min-width:0;flex:1 1 160px;">
+              <strong style="color:var(--ink);font-size:0.9rem;">{{ ev.title }}</strong>
+              <div class="text-muted tabular" style="font-size:0.76rem;">
+                {{ ev.due_month_name }} · {{ ev.category }} · <span class="money-mask">{{ ev.annual_amount|brl }}/ano</span>
+                {% if ev.auto_provision %} · <span class="money-mask">{{ ev.monthly_provision|brl }}/mês</span>{% endif %}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-red-soft btn-sm"
+              hx-delete="/seasonal/{{ ev.id }}?month={{ month }}&days={{ days }}&scenario={{ scenario }}"
+              hx-confirm="Excluir evento sazonal {{ ev.title }}?"
+              hx-swap="none"
+              hx-params="none">
+              Remover
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if seasonal.income_events %}
+      <div>
+        <div class="alert-group-title">Receitas sazonais (13º, férias, PLR...)</div>
+        <div class="fluxo-list">
+          {% for ev in seasonal.income_events %}
+          <div class="fluxo-list-row" style="background:var(--green-tint);border-color:var(--green-border);">
+            <div style="min-width:0;flex:1 1 160px;">
+              <strong style="color:var(--green-dark);font-size:0.9rem;">{{ ev.title }}</strong>
+              <div class="tabular" style="font-size:0.76rem;color:var(--green-dark);">
+                {{ ev.due_month_name }} · +<span class="money-mask">{{ ev.annual_amount|brl }}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-red-soft btn-sm"
+              hx-delete="/seasonal/{{ ev.id }}?month={{ month }}&days={{ days }}&scenario={{ scenario }}"
+              hx-confirm="Excluir receita sazonal {{ ev.title }}?"
+              hx-target="body"
+              hx-swap="innerHTML"
+              hx-params="none">
+              Remover
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if not seasonal.expense_events and not seasonal.income_events %}
+      <div class="empty-zone">
+        <strong>Nenhum evento sazonal cadastrado</strong>
+        <p class="text-muted" style="margin:0.25rem 0 0;font-size:0.84rem;">
+          Cadastre IPVA, IPTU, seguro ou 13º salário para enxergar o impacto no fluxo anual.
+        </p>
+      </div>
+      {% endif %}
+
+      <div class="fluxo-kpi-box is-amber" style="margin-top:0.2rem;">
+        <span class="fluxo-kpi-label">Total provisão mensal sugerida</span>
+        <strong class="fluxo-kpi-val tabular money-mask">{{ seasonal.total_monthly_provision|brl }}/mês</strong>
+        <span class="text-muted tabular" style="font-size:0.74rem;">
+          Despesas/ano: <span class="money-mask">{{ seasonal.total_annual_expenses|brl }}</span> ·
+          Receitas/ano: <span class="money-mask">{{ seasonal.total_annual_income|brl }}</span>
+        </span>
+      </div>
+
+      <details class="fluxo-disclosure">
+        <summary>+ Novo evento sazonal</summary>
+        <form method="post" action="/seasonal" class="fluxo-form-grid">
+          <input type="hidden" name="month" value="{{ month }}">
+          <input type="hidden" name="days" value="{{ days }}">
+          <input type="hidden" name="scenario" value="{{ scenario }}">
+          <div class="fluxo-field">
+            <label for="sev-kind">Tipo</label>
+            <select id="sev-kind" name="kind" class="field-input">
+              <option value="expense">Despesa anual</option>
+              <option value="income">Receita sazonal</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-title">Título</label>
+            <input id="sev-title" name="title" type="text" class="field-input" placeholder="Ex: IPVA, 13º salário" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-amount">Valor anual (R$)</label>
+            <input id="sev-amount" name="annual_amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="2.400,00" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-month">Mês previsto</label>
+            <select id="sev-month" name="due_month_num" class="field-input">
+              {% for m_num in range(1, 13) %}
+              <option value="{{ m_num }}">{{ _month_names[m_num] }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-cat">Categoria</label>
+            <input id="sev-cat" name="category" type="text" class="field-input" value="Outros">
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-owner">Pessoa</label>
+            <select id="sev-owner" name="owner" class="field-input">
+              <option value="couple">Casal</option>
+              <option value="p1">{{ _p1 }}</option>
+              <option value="p2">{{ _p2 }}</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="sev-notes">Observação</label>
+            <input id="sev-notes" name="notes" type="text" class="field-input" placeholder="Opcional">
+          </div>
+          <div style="display:flex;align-items:center;gap:0.4rem;">
+            <input id="sev-prov" name="auto_provision" type="checkbox" value="1" checked>
+            <label for="sev-prov" style="font-size:0.78rem;font-weight:600;color:var(--ink);">Sugerir provisão/mês</label>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn btn-rose btn-sm">Adicionar evento</button>
+          </div>
+        </form>
+      </details>
+    </section>
+  </div>
+
+  {# ================= TAGS E MODELOS RÁPIDOS ================= #}
+  <div class="fluxo-grid-2">
+    <section class="life-card" aria-labelledby="tags-heading">
+      <div class="life-card-head">
+        <h2 id="tags-heading" class="life-card-title">Tags transversais</h2>
+        <span class="status-pill is-muted tabular">{{ tags|length }}</span>
+      </div>
+
+      {% if tags %}
+      <div class="fluxo-tag-cloud">
+        {% for t in tags %}
+        <span class="fluxo-tag-chip {{ _tag_colors.get(t.color_key, 'is-rose') }}">
+          <span>#{{ t.name }}</span>
+          <span class="tabular money-mask" style="opacity:0.85;">{{ t.total_amount|brl }}</span>
+          <button
+            type="button"
+            class="btn-icon danger"
+            style="width:22px;height:22px;min-width:22px;min-height:22px;padding:0;"
+            hx-delete="/tags/{{ t.id }}?month={{ month }}&days={{ days }}&scenario={{ scenario }}"
+            hx-swap="none"
+            hx-params="none"
+            aria-label="Excluir tag {{ t.name }}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </span>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-muted" style="margin:0;font-size:0.84rem;">
+        Crie etiquetas como #viagem, #reforma ou #casamento para agrupar gastos de várias categorias.
+      </p>
+      {% endif %}
+
+      <form method="post" action="/tags" class="fluxo-form-grid">
+        <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="days" value="{{ days }}">
+        <input type="hidden" name="scenario" value="{{ scenario }}">
+        <div class="fluxo-field">
+          <label for="new-tag-name">Nova tag</label>
+          <input id="new-tag-name" name="name" type="text" class="field-input" placeholder="Ex: viagem" required>
+        </div>
+        <div class="fluxo-field">
+          <label for="new-tag-color">Cor</label>
+          <select id="new-tag-color" name="color_key" class="field-input">
+            <option value="rose">Rosa</option>
+            <option value="green">Verde</option>
+            <option value="red">Cereja</option>
+            <option value="amber">Âmbar</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button type="submit" class="btn btn-outline btn-sm">+ Criar tag</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="life-card" aria-labelledby="templates-heading">
+      <div class="life-card-head">
+        <h2 id="templates-heading" class="life-card-title">Modelos rápidos</h2>
+        <span class="status-pill is-muted tabular">{{ entry_templates|length }}</span>
+      </div>
+
+      {% if entry_templates %}
+      <div class="fluxo-list">
+        {% for tpl in entry_templates %}
+        <div class="fluxo-list-row">
+          <div style="min-width:0;flex:1 1 160px;">
+            <strong style="color:var(--ink);font-size:0.88rem;">{{ tpl.label }}</strong>
+            <div class="text-muted tabular" style="font-size:0.75rem;">
+              {{ tpl.category }}
+              {% if tpl.default_amount is not none %} · <span class="money-mask">{{ tpl.default_amount|brl }}</span>{% endif %}
+              {% if tpl.payment_method == 'card' %} · Cartão {{ tpl.card_name }}{% endif %}
+            </div>
+          </div>
+          <div class="fluxo-actions-row">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              hx-get="/modal/entry/new?month={{ month }}&kind={{ tpl.kind }}&owner={{ tpl.owner }}"
+              hx-target="#dialog-content"
+              hx-swap="innerHTML">
+              Usar
+            </button>
+            <button
+              type="button"
+              class="btn btn-red-soft btn-sm"
+              hx-delete="/templates/{{ tpl.id }}?month={{ month }}&days={{ days }}&scenario={{ scenario }}"
+              hx-swap="none"
+              hx-params="none">
+              Excluir
+            </button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-muted" style="margin:0;font-size:0.84rem;">
+        Salve atalhos para gastos repetidos (ex: Feira de domingo, Gasolina, Café).
+      </p>
+      {% endif %}
+
+      <details class="fluxo-disclosure">
+        <summary>+ Novo modelo rápido</summary>
+        <form method="post" action="/templates" class="fluxo-form-grid">
+          <input type="hidden" name="month" value="{{ month }}">
+          <input type="hidden" name="days" value="{{ days }}">
+          <input type="hidden" name="scenario" value="{{ scenario }}">
+          <div class="fluxo-field">
+            <label for="tpl-label">Rótulo</label>
+            <input id="tpl-label" name="label" type="text" class="field-input" placeholder="Ex: Mercado semanal" required>
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-title">Descrição</label>
+            <input id="tpl-title" name="title" type="text" class="field-input" placeholder="Compra mercado">
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-kind">Tipo</label>
+            <select id="tpl-kind" name="kind" class="field-input">
+              <option value="expense">Despesa</option>
+              <option value="income">Receita</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-cat">Categoria</label>
+            <input id="tpl-cat" name="category" type="text" class="field-input" value="Mercado">
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-amt">Valor padrão (R$)</label>
+            <input id="tpl-amt" name="default_amount" type="text" inputmode="decimal" class="field-input tabular" placeholder="Opcional">
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-owner">Pessoa</label>
+            <select id="tpl-owner" name="owner" class="field-input">
+              <option value="couple">Casal</option>
+              <option value="p1">{{ _p1 }}</option>
+              <option value="p2">{{ _p2 }}</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-pay">Forma</label>
+            <select id="tpl-pay" name="payment_method" class="field-input">
+              <option value="normal">Normal</option>
+              <option value="card">Cartão</option>
+            </select>
+          </div>
+          <div class="fluxo-field">
+            <label for="tpl-card">Cartão</label>
+            <input id="tpl-card" name="card_name" type="text" class="field-input" placeholder="Opcional">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn btn-rose btn-sm">Salvar modelo</button>
+          </div>
+        </form>
+      </details>
+    </section>
+  </div>
+</main>
+
+{% include "partials/mobile_bar.html" %}
+{% endblock %}
