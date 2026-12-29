@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#faf0ec">
+  <title>Acesso protegido | Nosso Caderninho</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 8C15 13 13 18 11.5 22M18 8C21 13 23 18 24.5 22.5' fill='none' stroke='%231b664a' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M18 8C20 4 24 3 27 4.2C25 7.8 21.5 9.2 18 8Z' fill='%232b8a65'/%3E%3Ccircle cx='11.5' cy='24.5' r='6.5' fill='%23ae2335'/%3E%3Ccircle cx='24.5' cy='25.2' r='6.5' fill='%23b5305e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/fonts.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/vida.css?v={{ asset_version }}">
+  <style>
+    .lock-wrap {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      background: var(--bg-canvas, #faf0ec);
+    }
+    .lock-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface, #fffcfb);
+      border: 1px solid rgba(174, 35, 53, 0.16);
+      border-radius: 18px;
+      padding: 2rem 1.5rem 1.6rem;
+      box-shadow: 0 14px 36px rgba(84, 36, 44, 0.08);
+      text-align: center;
+    }
+    .lock-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      background: #fbeaf0;
+      margin-bottom: 0.9rem;
+    }
+    .lock-title {
+      font-family: "Kalam", Georgia, serif;
+      font-size: 1.75rem;
+      line-height: 1.15;
+      color: #421f26;
+      margin: 0 0 0.35rem;
+    }
+    .lock-sub {
+      font-size: 0.92rem;
+      color: #6b4c52;
+      margin: 0 0 1.25rem;
+    }
+    .lock-input {
+      width: 100%;
+      min-height: 46px;
+      text-align: center;
+      letter-spacing: 0.28em;
+      font-size: 1.2rem;
+    }
+    .lock-btn {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 0.85rem;
+      justify-content: center;
+    }
+    .lock-error {
+      margin: 0.75rem 0 0;
+      padding: 0.6rem 0.75rem;
+      border-radius: 10px;
+      background: #fdecef;
+      color: #8f1d2c;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .lock-hint {
+      margin: 1.25rem 0 0;
+      padding-top: 0.9rem;
+      border-top: 1px dashed rgba(107, 76, 82, 0.25);
+      font-size: 0.8rem;
+      color: #6b4c52;
+      line-height: 1.45;
+    }
+    .lock-hint code {
+      display: inline-block;
+      margin-top: 0.25rem;
+      padding: 0.15rem 0.45rem;
+      border-radius: 6px;
+      background: #f6e7e3;
+      color: #421f26;
+      font-size: 0.78rem;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <main class="lock-wrap">
+    <section class="lock-card" aria-labelledby="lock-title">
+      <div class="lock-icon" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+          <path d="M18 7C15 12 13 17 11.5 21M18 7C21 12 23 17 24.5 21.5" stroke="#1b664a" stroke-width="2.2" stroke-linecap="round"></path>
+          <path d="M18 7C20 3.5 24 2.8 27 4C25 7.4 21.5 8.6 18 7Z" fill="#2b8a65"></path>
+          <circle cx="11.5" cy="24" r="6.2" fill="#ae2335"></circle>
+          <circle cx="24.5" cy="24.6" r="6.2" fill="#b5305e"></circle>
+          <path d="M8.8 21.7A3.4 3.4 0 0 1 11 20.2" stroke="#fcebed" stroke-width="1.8" stroke-linecap="round"></path>
+          <path d="M21.8 22.3A3.4 3.4 0 0 1 24 20.8" stroke="#fbeaf0" stroke-width="1.8" stroke-linecap="round"></path>
+        </svg>
+      </div>
+      <h1 id="lock-title" class="lock-title">Nosso Caderninho</h1>
+      <p class="lock-sub">Digite o PIN local para abrir suas finanças.</p>
+
+      <form method="post" action="/unlock" novalidate>
+        <div class="field" style="text-align:left;margin-bottom:0;">
+          <label class="field-label" for="pin-input">PIN</label>
+          <input
+            id="pin-input"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            maxlength="32"
+            placeholder="••••"
+            required
+            autofocus
+            class="field-input lock-input tabular">
+        </div>
+
+        {% if error_message %}
+        <p class="lock-error" role="alert">{{ error_message }}</p>
+        {% endif %}
+
+        <button type="submit" class="btn btn-rose lock-btn">Desbloquear caderninho</button>
+      </form>
+
+      <p class="lock-hint">
+        Esqueceu o PIN? No computador onde o app roda, execute:<br>
+        <code>python scripts/reset_pin.py</code>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

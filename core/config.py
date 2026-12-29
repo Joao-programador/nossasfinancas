@@ -47,10 +47,14 @@ def compute_asset_version() -> str:
         STATIC_DIR / "vida.css",
         STATIC_DIR / "vendor" / "fonts.css",
         STATIC_DIR / "manifest.webmanifest",
+        STATIC_DIR / "sw.js",
     ]
     vendor_dir = STATIC_DIR / "vendor"
     if vendor_dir.exists():
         candidates.extend(sorted(vendor_dir.glob("*.js")))
+    icons_dir = STATIC_DIR / "icons"
+    if icons_dir.exists():
+        candidates.extend(sorted(icons_dir.glob("*.png")))
     for fpath in candidates:
         if fpath.exists() and fpath.is_file():
             hasher.update(fpath.read_bytes())

@@ -5,12 +5,28 @@ import io
 import json
 import sqlite3
 
-from fastapi import APIRouter, File, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from core import config
-from core.security import sanitize_csv_cell
-from repositories.backup import export_full_backup, restore_full_backup
+from core.security import (
+    clear_session_cookie,
+    get_pin_config,
+    hash_pin,
+    is_pin_enabled,
+    sanitize_csv_cell,
+    set_session_cookie,
+    verify_pin,
+)
+from repositories.backup import (
+    export_backup_zip,
+    export_encrypted_backup,
+    export_full_backup,
+    maybe_run_daily_auto_backup,
+    quick_check_db,
+    restore_encrypted_backup,
+    restore_full_backup,
+)
 from repositories.categories import fetch_categories, fetch_macros
 from repositories.connection import db_session
 from repositories.entries import fetch_entries_for_month, search_entries
@@ -37,9 +53,80 @@ def favicon() -> Response:
     return Response(status_code=204)
 
 
+@router.get("/sw.js", include_in_schema=False)
+def service_worker() -> Response:
+    sw_path = config.STATIC_DIR / "sw.js"
+    if not sw_path.exists() or not sw_path.is_file():
+        return Response(status_code=404)
+    return FileResponse(
+        path=sw_path,
+        media_type="application/javascript",
+        headers={
+            "Service-Worker-Allowed": "/",
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 @router.get("/health")
 def health() -> JSONResponse:
-    return JSONResponse({"status": "ok", "schema_version": config.LATEST_SCHEMA_VERSION})
+    qc = quick_check_db()
+    status = "ok" if qc == "ok" else "degraded"
+    return JSONResponse(
+        {
+            "status": status,
+            "schema_version": config.LATEST_SCHEMA_VERSION,
+            "quick_check": qc,
+        }
+    )
+
+
+@router.get("/lock", response_class=HTMLResponse)
+def lock_page(request: Request) -> Response:
+    if not is_pin_enabled():
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse(
+        request,
+        "partials/lock_screen.html",
+        {
+            "asset_version": config.ASSET_VERSION,
+            "error_message": "",
+        },
+    )
+
+
+@router.post("/unlock", response_class=HTMLResponse)
+def unlock_submit(request: Request, pin: str = Form(default="")) -> Response:
+    pin_hash, pin_salt, timeout_min = get_pin_config()
+    if not (pin_hash and pin_salt):
+        return RedirectResponse(url="/", status_code=303)
+    if verify_pin(pin.strip(), pin_hash, pin_salt):
+        max_age = timeout_min * 60 if timeout_min > 0 else None
+        if (request.headers.get("hx-request") or "").lower() == "true":
+            resp: Response = Response(status_code=200, headers={"HX-Redirect": "/"})
+        else:
+            resp = RedirectResponse(url="/", status_code=303)
+        set_session_cookie(resp, request=request, max_age=max_age)
+        return resp
+    return templates.TemplateResponse(
+        request,
+        "partials/lock_screen.html",
+        {
+            "asset_version": config.ASSET_VERSION,
+            "error_message": "PIN incorreto. Tente novamente.",
+        },
+        status_code=422,
+    )
+
+
+@router.post("/logout")
+def logout_submit(request: Request) -> Response:
+    if (request.headers.get("hx-request") or "").lower() == "true":
+        resp: Response = Response(status_code=200, headers={"HX-Redirect": "/lock"})
+    else:
+        resp = RedirectResponse(url="/lock", status_code=303)
+    clear_session_cookie(resp)
+    return resp
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -54,6 +141,7 @@ def index(
     h: str = Query(default="6"),
 ) -> HTMLResponse:
     has_fin_params = any([month is not None, filter != "all", day is not None, bool(macro), status != "all", bool(q), h == "12"])
+    maybe_run_daily_auto_backup()
     if not has_fin_params:
         with db_session() as conn:
             st = get_settings(conn)
@@ -260,6 +348,36 @@ def modal_shortcuts(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "partials/shortcuts_modal.html", {})
 
 
+def _backup_modal_ctx(
+    month: str,
+    *,
+    error_message: str = "",
+    success_message: str = "",
+) -> dict:
+    pin_hash, pin_salt, timeout_min = get_pin_config()
+    return {
+        "month": month,
+        "db_in_onedrive": config.is_onedrive_path(),
+        "db_filename": config.DB_PATH.name,
+        "pin_enabled": bool(pin_hash and pin_salt),
+        "pin_timeout_min": timeout_min,
+        "error_message": error_message,
+        "success_message": success_message,
+    }
+
+
+def _backup_modal_error(request: Request, target_month: str, err: str) -> HTMLResponse:
+    resp = templates.TemplateResponse(
+        request,
+        "partials/backup_modal.html",
+        _backup_modal_ctx(target_month, error_message=err),
+        status_code=422,
+    )
+    resp.headers["HX-Retarget"] = "#dialog-content"
+    resp.headers["HX-Reswap"] = "innerHTML"
+    return resp
+
+
 @router.get("/modal/backup", response_class=HTMLResponse)
 def modal_backup(
     request: Request,
@@ -268,13 +386,7 @@ def modal_backup(
     return templates.TemplateResponse(
         request,
         "partials/backup_modal.html",
-        {
-            "month": valid_month(month),
-            "db_in_onedrive": config.is_onedrive_path(),
-            "db_filename": config.DB_PATH.name,
-            "error_message": "",
-            "success_message": "",
-        },
+        _backup_modal_ctx(valid_month(month)),
     )
 
 
@@ -287,6 +399,129 @@ def download_backup_json() -> Response:
         media_type="application/json; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="nossas-financas-backup.json"'},
     )
+
+
+@router.get("/backup.zip")
+def download_backup_zip() -> Response:
+    data = export_backup_zip()
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="nossas-financas-backup.zip"'},
+    )
+
+
+@router.post("/backup/export-encrypted")
+def export_encrypted_backup_route(
+    request: Request,
+    passphrase: str = Form(default=""),
+    month: str | None = Query(default=None),
+) -> Response:
+    target_month = valid_month(month)
+    try:
+        encrypted = export_encrypted_backup(passphrase)
+    except ValueError as exc:
+        return _backup_modal_error(request, target_month, str(exc))
+    return Response(
+        content=encrypted,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="nossas-financas-backup.nfbackup"'},
+    )
+
+
+@router.post("/backup/restore-encrypted", response_class=HTMLResponse)
+async def restore_encrypted_backup_route(
+    request: Request,
+    backup_file: UploadFile = File(...),
+    passphrase: str = Form(default=""),
+    month: str | None = Query(default=None),
+) -> HTMLResponse:
+    target_month = valid_month(month)
+    raw = await backup_file.read()
+    err = ""
+    if len(raw) > 15 * 1024 * 1024:
+        err = "Arquivo muito grande (limite de 15 MB)."
+    else:
+        try:
+            restore_encrypted_backup(raw, passphrase)
+        except (ValueError, sqlite3.Error) as exc:
+            err = str(exc)
+
+    if err:
+        return _backup_modal_error(request, target_month, err)
+
+    ctx = build_workspace_context(target_month)
+    ctx["cat_notice"] = ""
+    ctx["global_notice"] = "Backup cifrado restaurado com sucesso."
+    resp = templates.TemplateResponse(request, "partials/workspace.html", ctx)
+    resp.headers["HX-Trigger"] = "closeModal"
+    return resp
+
+
+@router.post("/settings/pin", response_class=HTMLResponse)
+def update_pin_route(
+    request: Request,
+    action: str = Form(default="set"),
+    current_pin: str = Form(default=""),
+    new_pin: str = Form(default=""),
+    pin_timeout_min: str = Form(default="0"),
+    month: str | None = Query(default=None),
+) -> Response:
+    target_month = valid_month(month)
+    cur_hash, cur_salt, _ = get_pin_config()
+    has_active_pin = bool(cur_hash and cur_salt)
+
+    if has_active_pin and not verify_pin(current_pin.strip(), cur_hash, cur_salt):
+        return _backup_modal_error(request, target_month, "PIN atual incorreto.")
+
+    clean_action = action.strip().lower()
+    if clean_action == "disable":
+        with db_session() as conn:
+            conn.execute(
+                """
+                UPDATE settings
+                SET pin_hash = '', pin_salt = '', pin_timeout_min = 0, updated_at = CURRENT_TIMESTAMP
+                WHERE id = 1
+                """
+            )
+        resp = templates.TemplateResponse(
+            request,
+            "partials/backup_modal.html",
+            _backup_modal_ctx(target_month, success_message="Bloqueio por PIN desativado."),
+        )
+        clear_session_cookie(resp)
+        return resp
+
+    if clean_action != "set":
+        return _backup_modal_error(request, target_month, "Ação de PIN inválida.")
+
+    clean_new = new_pin.strip()
+    if len(clean_new) < 4 or len(clean_new) > 32:
+        return _backup_modal_error(request, target_month, "O novo PIN deve ter entre 4 e 32 caracteres.")
+
+    try:
+        timeout_val = max(0, min(1440, int(pin_timeout_min.strip() or "0")))
+    except ValueError:
+        timeout_val = 0
+
+    new_hash, new_salt = hash_pin(clean_new)
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE settings
+            SET pin_hash = ?, pin_salt = ?, pin_timeout_min = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (new_hash, new_salt, timeout_val),
+        )
+    resp = templates.TemplateResponse(
+        request,
+        "partials/backup_modal.html",
+        _backup_modal_ctx(target_month, success_message="Bloqueio por PIN atualizado com sucesso."),
+    )
+    max_age = timeout_val * 60 if timeout_val > 0 else None
+    set_session_cookie(resp, request=request, max_age=max_age)
+    return resp
 
 
 @router.post("/backup/restore", response_class=HTMLResponse)
@@ -312,21 +547,7 @@ async def restore_backup_route(
             err = f"Não foi possível restaurar o backup: {exc}"
 
     if err:
-        resp = templates.TemplateResponse(
-            request,
-            "partials/backup_modal.html",
-            {
-                "month": target_month,
-                "db_in_onedrive": config.is_onedrive_path(),
-                "db_filename": config.DB_PATH.name,
-                "error_message": err,
-                "success_message": "",
-            },
-            status_code=422,
-        )
-        resp.headers["HX-Retarget"] = "#dialog-content"
-        resp.headers["HX-Reswap"] = "innerHTML"
-        return resp
+        return _backup_modal_error(request, target_month, err)
 
     ctx = build_workspace_context(target_month)
     ctx["cat_notice"] = ""

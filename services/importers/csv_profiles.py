@@ -291,8 +291,11 @@ def parse_csv(raw_bytes: bytes, fallback_month: str | None = None) -> tuple[str,
         return "generic", [], ["Arquivo CSV vazio."]
 
     delimiter = detect_delimiter(text)
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-    rows = [r for r in reader if any(c.strip() for c in r)]
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+        rows = [r for r in reader if any(c.strip() for c in r)]
+    except csv.Error as exc:
+        return "generic", [], [f"Arquivo CSV malformado: {exc}"]
     if not rows:
         return "generic", [], ["Nenhuma linha válida encontrada no CSV."]
 

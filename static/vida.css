@@ -137,10 +137,12 @@
 .theme-icon-sun {
   display: none;
 }
-[data-theme="dark"] .theme-icon-sun {
+[data-theme="dark"] .theme-icon-sun,
+[data-theme="lamp"] .theme-icon-sun {
   display: block;
 }
-[data-theme="dark"] .theme-icon-moon {
+[data-theme="dark"] .theme-icon-moon,
+[data-theme="lamp"] .theme-icon-moon {
   display: none;
 }
 
@@ -660,7 +662,7 @@
 
 .shopping-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 0.9rem;
 }
 
@@ -888,7 +890,7 @@
 /* Patrimonio, dividas e alocacao */
 .patrimonio-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
   gap: 0.75rem;
 }
 
@@ -918,7 +920,8 @@
   display: block;
   width: 100%;
   height: auto;
-  min-width: 320px;
+  max-width: 100%;
+  min-width: 280px;
 }
 
 .health-score-ring {
@@ -936,7 +939,7 @@
 
 .pomar-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
   gap: 0.85rem;
 }
 
@@ -1140,6 +1143,20 @@
   .more-sheet-grid {
     grid-template-columns: 1fr;
   }
+  .life-card,
+  .encontro-card {
+    padding: 0.85rem;
+  }
+  .grocery-row,
+  .task-row,
+  .timeline-date-row,
+  .reminder-row,
+  .seasonal-row {
+    flex-wrap: wrap;
+  }
+  .sankey-svg {
+    min-width: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1220,16 +1237,43 @@ html[data-theme="lamp"] {
   --green-tint: #1d352c;
   --green-border: #326350;
   --green-flow: #4fb388;
-  --red: #e56272;
-  --red-hover: #ee7d8a;
+  --red: #eb7180;
+  --red-hover: #f08996;
   --red-dark: #f495a1;
   --red-tint: #402026;
   --red-border: #723640;
-  --red-flow: #e56272;
+  --red-flow: #eb7180;
   --amber: #e2a253;
   --amber-dark: #f2c07e;
   --amber-tint: #3a2b1b;
   --amber-border: #6e4e2a;
+}
+
+html[data-theme="lamp"][data-accent="matcha"] {
+  --rose: #55b88f;
+  --rose-hover: #6ec9a3;
+  --rose-dark: #88d8b7;
+  --rose-tint: #1d352c;
+  --rose-border: #326350;
+  --rose-flow: #55b88f;
+}
+
+html[data-theme="lamp"][data-accent="peony"] {
+  --rose: #e37ab0;
+  --rose-hover: #ea92bf;
+  --rose-dark: #f2a9cf;
+  --rose-tint: #3d2131;
+  --rose-border: #6e3b58;
+  --rose-flow: #e37ab0;
+}
+
+html[data-theme="lamp"][data-accent="warm"] {
+  --rose: #e4836a;
+  --rose-hover: #eb9a85;
+  --rose-dark: #f3b1a0;
+  --rose-tint: #3e251f;
+  --rose-border: #704338;
+  --rose-flow: #e4836a;
 }
 
 html[data-theme="lamp"] body {
@@ -1266,15 +1310,51 @@ html[data-theme="lamp"] .budget-edit-row {
   border-color: var(--border);
 }
 
+html[data-theme="lamp"] .node-row,
+html[data-theme="lamp"] .notes-row,
+html[data-theme="lamp"] .goal-monthly-form {
+  border-color: var(--border);
+}
+
+html[data-theme="lamp"] .goal-card.is-reached {
+  background: #21302a;
+  border-color: var(--green-border);
+}
+
+html[data-theme="lamp"] .couple-trigger:hover,
+html[data-theme="lamp"] .budget-summary-strip:hover,
+html[data-theme="lamp"] .goals-flow-node:hover {
+  background: #4b2a37;
+}
+
+html[data-theme="lamp"] .btn-green-soft:hover {
+  background: #26463a;
+}
+
+html[data-theme="lamp"] .btn-red-soft:hover {
+  background: #4e272e;
+}
+
 html[data-theme="lamp"] .cal-cell.is-outside {
   background: #22171b;
   color: #ad979d;
 }
 
-html[data-theme="lamp"] .btn-rose,
-html[data-theme="lamp"] .btn-green {
-  color: #1d1417;
+html[data-theme="lamp"] .htmx-status {
+  background: var(--surface-tint);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
 }
+
+html[data-theme="lamp"] .skip-link,
+html[data-theme="lamp"] .btn-rose,
+html[data-theme="lamp"] .btn-green,
+html[data-theme="lamp"] .initial-green,
+html[data-theme="lamp"] .initial-rose,
+html[data-theme="lamp"] .initial-red,
+html[data-theme="lamp"] .check-btn.is-checked-income,
+html[data-theme="lamp"] .check-btn.is-checked-expense,
+html[data-theme="lamp"] .goal-contrib-btn.is-done,
 html[data-theme="lamp"] .filter-btn.is-active,
 html[data-theme="lamp"] .cal-cell.is-today .cal-day-num {
   color: #1d1417;

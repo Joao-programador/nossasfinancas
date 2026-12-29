@@ -659,6 +659,9 @@
         if (ev.target === dlg) closeDialog();
       });
     }
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("/sw.js").catch(function () {});
+    }
   });
 
   window.addEventListener("beforeunload", function (ev) {
